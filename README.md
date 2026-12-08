@@ -72,10 +72,22 @@ fw_setenv bootdelay 3
 
 ## 4. U-Boot 源码与编译
 
-补丁与配置片段在 `files/`：
+**方式一（推荐，一条命令）**：源码包已经打好补丁，直接用脚本编译并重打包 FIT：
+
+```bash
+cd files
+./build-uboot.sh          # 产物: files/u-boot-nvme-ext-new.itb
+```
+
+脚本会解压 `uboot-2022.07-station-p1-src.tar.xz`、编译 `u-boot-nodtb.bin`，
+再从现有 `u-boot-nvme-ext.itb` 里提取 BL31 段和 `u-boot.dtb`，用 `mkimage -E` 重新打包。
+依赖：`gcc-aarch64-linux-gnu`、`make`、`bison`、`flex`、`dtc`、`u-boot-tools`。
+
+**方式二（从上游源码手动来）**：补丁与配置片段在 `files/`：
 
 - `uboot-0001-rk3399-station-p1-boot-order.patch`：把 RK3399 默认启动顺序改成 TF → NVMe → eMMC
 - `uboot-nvme.config`：需要打开的配置
+- `uboot-2022.07-station-p1-src.tar.xz`：U-Boot 2022.07 完整源码（已应用上述补丁，无 .git）
 
 ```bash
 git clone --depth 1 --branch v2022.07 https://github.com/u-boot/u-boot.git
@@ -203,6 +215,8 @@ $R rd
 | `files/uboot-0001-rk3399-station-p1-boot-order.patch` | 默认启动顺序补丁 |
 | `files/spl-emmc-first.bin` | 可选：eMMC 优先的 SPL |
 | `files/maskrom-loader-rk3399.bin` | Maskrom 恢复用 loader |
+| `files/uboot-2022.07-station-p1-src.tar.xz` | U-Boot 2022.07 完整源码（已打补丁，15MB） |
+| `files/build-uboot.sh` | 一键编译源码并重打包 FIT 的脚本 |
 | `files/wifi-regdom.service` | 可选：开机设置 WiFi 监管域（解决 5G DFS 信道扫不到） |
 
 ---
