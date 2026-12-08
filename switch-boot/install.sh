@@ -1,0 +1,86 @@
+#!/bin/bash
+# ============================================================================
+#  install.sh — 安装「切换启动设备」工具
+# ============================================================================
+#  做的事：
+#    1) switch-boot.sh          → /usr/local/bin/               (0755)
+#    2) uboot_env.py            → /usr/local/lib/switch-boot/   (0755)
+#    3) default-env.txt         → /usr/local/share/switch-boot/ (0644)
+#    4) switch-boot.desktop     → /usr/local/share/applications/(0755)
+#    5) 49-switch-boot.rules    → /etc/polkit-1/rules.d/        (0644)
+#       让桌面图标点开时不弹密码（只对该脚本免密）
+#
+#  用法：
+#    sudo bash install.sh              在当前目录找源文件
+#    sudo bash install.sh --no-polkit  不装 polkit 免密规则
+#    sudo bash install.sh --uninstall  卸载
+# ============================================================================
+set -euo pipefail
+
+BIN_DIR="/usr/local/bin"
+LIB_DIR="/usr/local/lib/switch-boot"
+SHARE_DIR="/usr/local/share/switch-boot"
+APPS_DIR="/usr/local/share/applications"
+POLKIT_DIR="/etc/polkit-1/rules.d"
+
+UNINSTALL=0
+POLKIT=1
+SRC="$(cd "$(dirname "$0")" && pwd)"
+
+info() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+err()  { printf '\033[1;31m[错误]\033[0m %s\n' "$*" >&2; }
+die()  { err "$*"; exit 1; }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--uninstall) UNINSTALL=1 ;;
+		--no-polkit) POLKIT=0 ;;
+		-h|--help) awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0 ;;
+		*) die "未知参数: $1（--help 查看用法）" ;;
+	esac
+	shift
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+	if command -v sudo >/dev/null 2>&1; then
+		info "需要 root 权限，正在用 sudo 重新执行…"
+		exec sudo -E bash "$0" "$@"
+	else
+		die "需要 root 权限"
+	fi
+fi
+
+if [ "$UNINSTALL" = 1 ]; then
+	rm -f "$BIN_DIR/switch-boot.sh"
+	rm -f "$LIB_DIR/uboot_env.py"; rmdir "$LIB_DIR" 2>/dev/null || true
+	rm -rf "$SHARE_DIR"
+	rm -f "$APPS_DIR/switch-boot.desktop"
+	rm -f "$POLKIT_DIR/49-switch-boot.rules"
+	info "已卸载（SPI 里的 boot_targets 配置保留）"
+	exit 0
+fi
+
+for f in switch-boot.sh uboot_env.py default-env.txt switch-boot.desktop; do
+	[ -f "$SRC/$f" ] || die "缺少源文件 $SRC/$f"
+done
+
+info "安装程序文件"
+install -d -m 0755 "$LIB_DIR" "$SHARE_DIR" "$APPS_DIR"
+install -m 0755 "$SRC/switch-boot.sh" "$BIN_DIR/switch-boot.sh"
+install -m 0755 "$SRC/uboot_env.py" "$LIB_DIR/uboot_env.py"
+install -m 0644 "$SRC/default-env.txt" "$SHARE_DIR/default-env.txt"
+install -m 0755 "$SRC/switch-boot.desktop" "$APPS_DIR/switch-boot.desktop"
+
+if [ "$POLKIT" = 1 ] && [ -d "$POLKIT_DIR" ]; then
+	info "安装 polkit 免密规则（仅对 switch-boot.sh）"
+	install -m 0644 "$SRC/49-switch-boot.rules" "$POLKIT_DIR/49-switch-boot.rules"
+	command -v update-desktop-database >/dev/null 2>&1 && \
+		update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+fi
+
+echo
+info "安装完成"
+echo "  终端运行：sudo switch-boot.sh"
+echo "  桌面：应用菜单里的「切换启动设备」"
+echo "  查看当前：switch-boot.sh --status"
+echo "  直接指定：sudo switch-boot.sh --set nvme0|mmc1|mmc0|default"

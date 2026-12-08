@@ -1,0 +1,14 @@
+// ============================================================================
+//  49-switch-boot.rules — 允许管理员组免密运行 switch-boot.sh
+// ============================================================================
+//  只匹配 pkexec 执行 /usr/local/bin/switch-boot.sh 且调用者在 sudo/wheel 组。
+//  其他 pkexec 调用不受影响。
+// ============================================================================
+
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        action.lookup("program") == "/usr/local/bin/switch-boot.sh" &&
+        (subject.isInGroup("sudo") || subject.isInGroup("wheel"))) {
+        return polkit.Result.YES;
+    }
+});

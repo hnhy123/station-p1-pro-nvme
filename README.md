@@ -235,7 +235,34 @@ $R rd
 
 ---
 
-## 9. 注意
+## 9. 切换启动设备（M.2 / TF / eMMC）
+
+`switch-boot/` 是独立的小工具，带菜单和桌面图标：
+
+```bash
+cd switch-boot
+sudo bash install.sh          # 装到 /usr/local/bin + 桌面菜单
+sudo switch-boot.sh           # 菜单：1 M.2 / 2 TF / 3 eMMC / 4 默认 / q 退出
+switch-boot.sh --status       # 看当前启动顺序
+sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
+```
+
+选定后 3 秒自动重启。原理是改 SPI 里的 U-Boot 环境变量 `boot_targets`；
+如果 SPI env 是坏 CRC，会用 `default-env.txt` 重建，不依赖 `fw_setenv`。
+
+文件：
+
+| 文件 | 说明 |
+|---|---|
+| `switch-boot/switch-boot.sh` | 主程序（菜单 + `--set/--status`） |
+| `switch-boot/uboot_env.py` | 直接读写 SPI 里的 U-Boot env（含 CRC 校验/重建） |
+| `switch-boot/default-env.txt` | U-Boot 默认环境（env 损坏时用来重建） |
+| `switch-boot/switch-boot.desktop` | 桌面图标 |
+| `switch-boot/install.sh` | 安装/卸载脚本 |
+
+> 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
+
+## 10. 注意
 
 - 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
 - 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；

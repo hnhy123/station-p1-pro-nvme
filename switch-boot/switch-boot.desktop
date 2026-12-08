@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=切换启动设备
+Version=1.0
+Exec=pkexec /usr/local/bin/switch-boot.sh
+Comment=在 M.2 / TF 卡 / eMMC 之间切换启动设备
+Icon=drive-harddisk
+Type=Application
+Terminal=true
+StartupNotify=true
+Categories=System;Utility;
