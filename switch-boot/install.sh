@@ -56,6 +56,9 @@ if [ "$UNINSTALL" = 1 ]; then
 	rm -rf "$SHARE_DIR"
 	rm -f "$APPS_DIR/switch-boot.desktop"
 	rm -f "$POLKIT_DIR/49-switch-boot.rules"
+	for home in /home/*; do
+		rm -f "$home/Desktop/切换启动设备.desktop" 2>/dev/null || true
+	done
 	info "已卸载（SPI 里的 boot_targets 配置保留）"
 	exit 0
 fi
@@ -74,9 +77,36 @@ install -m 0755 "$SRC/switch-boot.desktop" "$APPS_DIR/switch-boot.desktop"
 if [ "$POLKIT" = 1 ] && [ -d "$POLKIT_DIR" ]; then
 	info "安装 polkit 免密规则（仅对 switch-boot.sh）"
 	install -m 0644 "$SRC/49-switch-boot.rules" "$POLKIT_DIR/49-switch-boot.rules"
-	command -v update-desktop-database >/dev/null 2>&1 && \
-		update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 fi
+
+# 桌面图标：给每个有 ~/Desktop 的用户放一个启动器
+DESK_NAME="切换启动设备.desktop"
+for home in /home/*; do
+	[ -d "$home" ] || continue
+	u=$(basename "$home")
+	id "$u" >/dev/null 2>&1 || continue
+	desk="$home/Desktop"
+	[ -d "$desk" ] || continue
+	install -m 0755 -o "$u" -g "$u" "$SRC/switch-boot.desktop" "$desk/$DESK_NAME"
+	# GNOME 需要 trusted 元数据；XFCE/老 gvfs 不支持，忽略即可
+	if command -v gio >/dev/null 2>&1; then
+		su - "$u" -c "gio set '$desk/$DESK_NAME' metadata::trusted true" >/dev/null 2>&1 || true
+	fi
+	info "已添加桌面图标: $desk/$DESK_NAME"
+done
+
+# 刷新菜单和 XFCE 桌面/面板
+command -v update-desktop-database >/dev/null 2>&1 && \
+	update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+sleep 1
+for home in /home/*; do
+	[ -d "$home" ] || continue
+	u=$(basename "$home"); id "$u" >/dev/null 2>&1 || continue
+	uid=$(id -u "$u")
+	pgrep -u "$uid" -x xfdesktop >/dev/null 2>&1 || continue
+	su - "$u" -c "DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus xfdesktop --reload" >/dev/null 2>&1 || true
+	su - "$u" -c "DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus xfce4-panel -r" >/dev/null 2>&1 || true
+done
 
 echo
 info "安装完成"

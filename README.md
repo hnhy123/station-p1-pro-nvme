@@ -241,7 +241,7 @@ $R rd
 
 ```bash
 cd switch-boot
-sudo bash install.sh          # 装到 /usr/local/bin + 桌面菜单
+sudo bash install.sh          # 装到 /usr/local/bin + 应用菜单 + 桌面图标
 sudo switch-boot.sh           # 菜单：1 M.2 / 2 TF / 3 eMMC / 4 默认 / q 退出
 switch-boot.sh --status       # 看当前启动顺序
 sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
