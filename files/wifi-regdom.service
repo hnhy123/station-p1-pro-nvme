@@ -1,0 +1,12 @@
+[Unit]
+Description=Set WiFi regulatory domain
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/wifi-regdom
+ExecStart=/bin/sh -c "exec /usr/sbin/iw reg set ${WIFI_REGDOM:-00}"
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

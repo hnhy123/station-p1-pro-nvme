@@ -1,1 +1,215 @@
-# station-p1-pro-nvme
+# Station P1 Pro (ROC-RK3399-PC Pro) — Armbian M.2 NVMe + WiFi 补丁
+
+让 Armbian（`station-p1`，RK3399）在 Firefly ROC-RK3399-PC Pro / Station P1 Pro 上：
+
+- **识别 M.2 NVMe 固态**（PCIe 2.1 **x2** @ 2.5GT/s，按官方规格）
+- **从 M.2 启动**，启动顺序 **TF 卡 → M.2 → eMMC**
+- **启用板载 WiFi**（AP6356S / BCM43456，SDIO）
+
+测试环境：Armbian community 26.11.0-trunk.137，内核 6.18.64-current-rockchip64，U-Boot 2022.07。
+
+---
+
+## 1. 根因
+
+| 问题 | 原因 |
+|---|---|
+| M.2 不识别 | 主线 `rk3399-roc-pc-plus.dts` 完全没有 PCIe 节点，SoC dtsi 里 `pcie0` 默认 `disabled` |
+| 不能从 M.2 启动 | Armbian 的 U-Boot 只编了 `nvme-blk`，**缺少 `nvme-pci`**；且默认 `boot_targets` 里 eMMC 在 NVMe 之前 |
+| WiFi 不工作 | 主线 DTB 里 `sdio0` 是 `disabled`，SDIO 总线不建，AP6356S 不枚举 |
+
+关于链路宽度：Firefly 官方规格为 **PCIe 2.1 x2**；实测把 `num-lanes` 设为 4 时链路也能训练到 x4，但按“稳定优先”采用官方 x2。
+速率固定 **2.5GT/s（Gen1）**：RK3399 datasheet 上限就是 2.5GT/s，主线也有 commit 禁止尝试 5GT/s。
+
+---
+
+## 2. 一键安装
+
+把整个目录拷到设备（例如 `/root/station-p1-pro-nvme`），然后：
+
+```bash
+sudo ./install.sh
+```
+
+脚本会做：
+
+1. 安装 `rk3399-roc-pc-plus-nvme.dtb` 到 `/boot/`（稳定路径）和 `/boot/dtb/rockchip/`；
+2. 修改 `/boot/extlinux/extlinux.conf` 的 `fdt` 指向该 DTB；
+3. 备份并写入带 NVMe 支持的 U-Boot 到 eMMC（sector 16384 / 8MiB）；
+4. 通过 `fw_setenv` 设置 `boot_targets="mmc1 nvme0 mmc0 usb0 pxe dhcp sf0"`、`bootdelay=3`；
+5. 如果发现两块盘 root UUID 相同（同一镜像克隆），自动给当前系统分配新 UUID 并更新 fstab/extlinux。
+
+可选：
+
+```bash
+sudo ./install.sh --with-spl
+```
+
+额外把 SPL（U-Boot 第一阶段）写成 **eMMC 优先于 SPI**。只有在 SPI flash 里残留了可启动的旧 U-Boot（会抢占启动）时才需要；一般不用。
+
+完成后重启。
+
+---
+
+## 3. 手动安装
+
+```bash
+# 1) DTB
+install -m644 files/rk3399-roc-pc-plus-nvme.dtb /boot/rk3399-roc-pc-plus-nvme.dtb
+install -m644 files/rk3399-roc-pc-plus-nvme.dtb /boot/dtb/rockchip/
+sed -i 's|^  fdt .*|  fdt /boot/rk3399-roc-pc-plus-nvme.dtb|' /boot/extlinux/extlinux.conf
+
+# 2) NVMe U-Boot 到 eMMC（8MiB 处）
+dd if=files/u-boot-nvme-ext.itb of=/dev/mmcblk1 bs=512 seek=16384 conv=fsync
+
+# 3) U-Boot 环境（SPI NOR 0x3F8000）
+printf '/dev/mtd0 0x3F8000 0x8000 0x1000\n' > /etc/fw_env.config
+fw_setenv boot_targets "mmc1 nvme0 mmc0 usb0 pxe dhcp sf0"
+fw_setenv bootdelay 3
+```
+
+---
+
+## 4. U-Boot 源码与编译
+
+补丁与配置片段在 `files/`：
+
+- `uboot-0001-rk3399-station-p1-boot-order.patch`：把 RK3399 默认启动顺序改成 TF → NVMe → eMMC
+- `uboot-nvme.config`：需要打开的配置
+
+```bash
+git clone --depth 1 --branch v2022.07 https://github.com/u-boot/u-boot.git
+cd u-boot
+patch -p1 < .../uboot-0001-rk3399-station-p1-boot-order.patch
+make roc-pc-rk3399_defconfig
+cat .../uboot-nvme.config >> .config
+make olddefconfig
+make CROSS_COMPILE=aarch64-linux-gnu- u-boot-nodtb.bin -j8
+```
+
+然后用原厂 FIT 里的 BL31 段 + `files/uboot-nvme.its` 重新打包（**必须带 `-E` 使用外部数据**，
+否则 SPL 会报 `Could not get FIT buffer ... check CONFIG_SYS_SPL_MALLOC_SIZE`）：
+
+```bash
+mkimage -E -f uboot-nvme.its u-boot-nvme-ext.itb
+```
+
+---
+
+## 5. 实测结果
+
+PCIe（内核）：
+
+```
+LnkCap: Speed 2.5GT/s, Width x2
+LnkSta: Speed 2.5GT/s, Width x2
+01:00.0 Non-Volatile memory controller: Kingston KC3000/FURY Renegade (2646:5013)
+```
+
+启动：
+
+```
+Scanning nvme 0:1...
+Found /boot/extlinux/extlinux.conf
+Retrieving file: /boot/uInitrd
+Retrieving file: /boot/Image
+Retrieving file: /boot/rk3399-roc-pc-plus-nvme.dtb
+EXT4-fs (nvme0n1p1): mounted filesystem ... r/w
+```
+
+顺序读写（O_DIRECT，dd）：
+
+| 项目 | 速度 |
+|---|---|
+| 顺序读 2GiB (bs=1M) | ~347 MB/s |
+| 顺序读 2GiB (bs=4M) | ~415 MB/s |
+| 顺序写 1GiB (bs=1M) | ~302 MB/s |
+| 回读 1GiB | ~351 MB/s |
+| 4 路并发读（各 512MiB） | 合计 ~460 MB/s |
+
+PCIe 2.1 x2 理论带宽 **500 MB/s**，4 路并发合计 460 MB/s ≈ 92%，链路已经跑满；
+单线程 347 MB/s 主要是 RK3399 上 dd/CPU 的限制。想要更高只能上 x4（理论上限 1 GB/s），
+但官方规格是 x2，本补丁按官方配置。
+
+WiFi：
+
+```
+mmc2: new UHS-I speed SDR104 SDIO card at address 0001
+brcmfmac: Firmware: BCM4345/9 wl0: ...
+wlan0
+```
+
+### 5G WiFi 搜不到（DFS 信道）
+
+如果 5G AP 在 **ch36–48（5150–5250MHz）**，而监管域是 `CN`，cfg80211 会把这些信道标为
+**DFS**，brcmfmac 固件默认不扫描 DFS 信道，所以扫描列表里只有 2.4G 和 ch149+ 的 5G。
+
+两种解法：
+
+1. 路由器 5G 信道改到 **149–165**（CN 下非 DFS）；
+2. 或让板子使用 US 监管域（5170–5250 非 DFS）：
+
+```bash
+WIFI_REGCOUNTRY=US sudo -E ./install.sh   # 安装并开机自动生效
+# 或者手动：
+iw reg set US
+```
+
+（`WIFI_REGCOUNTRY` 安装的是 `/etc/systemd/system/wifi-regdom.service`，
+可通过 `/etc/default/wifi-regdom` 修改。）
+
+---
+
+## 6. SPI Flash
+
+板载 SPI NOR 为 **Winbond w25q128，16 MiB**（Linux 下 `/dev/mtd0`，U-Boot 识别为 `w25q128`）：
+
+- U-Boot 环境保存在 SPI `0x3F8000`（32KiB 大小），`/etc/fw_env.config` 即指向这里；
+- 本补丁不把 U-Boot 放在 SPI，NVMe U-Boot 写在 eMMC；
+- 如果 SPI 里曾经写过 FIT，可在 U-Boot 控制台执行 `sf probe; sf erase 0x60000 0x200000` 清掉。
+
+---
+
+## 7. Maskrom 恢复
+
+板子起不来时：
+
+1. 断电 → 按住板上 RECOVERY → 插 USB-C 到电脑/上电 → 松开；
+2. 电脑上（已装 rkdeveloptool）：
+
+```bash
+R=rkdeveloptool
+$R ld
+$R db files/maskrom-loader-rk3399.bin
+$R wl 16384 /path/to/armbian-u-boot.itb   # 恢复原版 U-Boot
+$R rd
+```
+
+`files/maskrom-loader-rk3399.bin` 是从 Firefly 官方 Android10 固件（RKFW）里解出的 RK3399 miniloader。
+
+---
+
+## 8. 文件清单
+
+| 文件 | 说明 |
+|---|---|
+| `install.sh` | 一键安装脚本 |
+| `files/rk3399-roc-pc-plus-nvme.dtb` | 启用 PCIe(x2)+WiFi 的 DTB |
+| `files/rk3399-roc-pc-plus-nvme.dts` | 对应完整反编译 DTS |
+| `files/rk3399-roc-pc-plus-pcie-wifi.dtsi` | 可直接 include 的 dtsi（推荐上游用） |
+| `files/u-boot-nvme-ext.itb` | 带 NVMe 支持的 U-Boot FIT（外部数据） |
+| `files/uboot-nvme.its` | FIT 打包描述 |
+| `files/uboot-nvme.config` | U-Boot 配置片段 |
+| `files/uboot-0001-rk3399-station-p1-boot-order.patch` | 默认启动顺序补丁 |
+| `files/spl-emmc-first.bin` | 可选：eMMC 优先的 SPL |
+| `files/maskrom-loader-rk3399.bin` | Maskrom 恢复用 loader |
+| `files/wifi-regdom.service` | 可选：开机设置 WiFi 监管域（解决 5G DFS 信道扫不到） |
+
+---
+
+## 9. 注意
+
+- 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
+- 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；
+- 内核升级不会影响自定义 DTB（放在 `/boot/rk3399-roc-pc-plus-nvme.dtb` 稳定路径）；
+- U-Boot 软件包只有 `FORCE_UBOOT_UPDATE=yes` 时才会重写 U-Boot，若执行过需重跑 `install.sh`。

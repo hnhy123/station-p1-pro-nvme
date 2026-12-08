@@ -1,0 +1,68 @@
+/dts-v1/;
+
+/ {
+	description = "FIT image for U-Boot with bl31 (TF-A), NVMe enabled";
+	#address-cells = <1>;
+
+	images {
+		uboot {
+			description = "U-Boot (64-bit)";
+			data = /incbin/("uboot-new.bin");
+			type = "standalone";
+			os = "U-Boot";
+			arch = "arm64";
+			compression = "none";
+			load = <0x00200000>;
+		};
+
+		atf_1 {
+			description = "ARM Trusted Firmware";
+			data = /incbin/("part1.bin");
+			type = "firmware";
+			arch = "arm64";
+			os = "arm-trusted-firmware";
+			compression = "none";
+			load = <0x00040000>;
+			entry = <0x00040000>;
+		};
+
+		atf_2 {
+			description = "ARM Trusted Firmware";
+			data = /incbin/("part2.bin");
+			type = "firmware";
+			arch = "arm64";
+			os = "arm-trusted-firmware";
+			compression = "none";
+			load = <0xff8c0000>;
+		};
+
+		atf_3 {
+			description = "ARM Trusted Firmware";
+			data = /incbin/("part3.bin");
+			type = "firmware";
+			arch = "arm64";
+			os = "arm-trusted-firmware";
+			compression = "none";
+			load = <0xff8c2000>;
+		};
+
+		fdt_1 {
+			description = "rk3399-roc-pc-plus.dtb";
+			data = /incbin/("part4.bin");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+		};
+	};
+
+	configurations {
+		default = "config_1";
+
+		config_1 {
+			description = "rk3399-roc-pc-plus.dtb";
+			firmware = "atf_1";
+			loadables = "uboot", "atf_2", "atf_3";
+			fdt = "fdt_1";
+		};
+	};
+};

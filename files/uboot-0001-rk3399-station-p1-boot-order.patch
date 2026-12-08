@@ -1,0 +1,18 @@
+diff --git a/include/configs/rockchip-common.h b/include/configs/rockchip-common.h
+index 0c08776a..f92f5b3b 100644
+--- a/include/configs/rockchip-common.h
++++ b/include/configs/rockchip-common.h
+@@ -60,9 +60,11 @@
+ #endif
+ 
+ #ifdef CONFIG_ROCKCHIP_RK3399
++/* Station P1 Pro: TF card -> M.2 NVMe -> eMMC */
+ #define BOOT_TARGET_DEVICES(func) \
+-	BOOT_TARGET_MMC(func) \
+-	BOOT_TARGET_NVME(func) \
++	func(MMC, mmc, 1) \
++	func(NVME, nvme, 0) \
++	func(MMC, mmc, 0) \
+ 	BOOT_TARGET_SCSI(func) \
+ 	BOOT_TARGET_USB(func) \
+ 	BOOT_TARGET_PXE(func) \
