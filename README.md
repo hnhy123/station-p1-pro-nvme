@@ -49,6 +49,20 @@ sudo ./install.sh --with-spl
 
 完成后重启。
 
+### 一个脚本修哪些问题？
+
+| 问题 | install.sh 是否修复 |
+|---|---|
+| M.2 / NVMe 不识别 | ✅ 装启用 PCIe 的 DTB |
+| 不能从 M.2 启动 / 启动顺序 | ✅ 写 NVMe U-Boot + 设置 TF→NVMe→eMMC |
+| WiFi 不工作（无 wlan0） | ✅ DTB 启用 sdio0 + vcc_wifi |
+| 5G WiFi 搜不到（ch36-48） | ⚠️ 需要参数：`WIFI_REGCOUNTRY=US sudo -E ./install.sh`（或把路由器 5G 改到 149-165 后保持 CN） |
+
+> **只给当前运行的系统盘打补丁。**
+> 如果 eMMC 和 M.2 都刷了 Armbian，请分别在两个系统里各跑一次 `install.sh`。
+> 只修一个盘时要注意：启动顺序是 TF→NVMe→eMMC，一旦 M.2 上有未打补丁的系统，
+> U-Boot 会优先从 M.2 启动，而它的 DTB 仍禁用 PCIe，内核会找不到 NVMe root。
+
 ---
 
 ## 3. 手动安装
