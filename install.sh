@@ -76,7 +76,6 @@ info "音频修复完成（DTB 里已包含电源键 gpio-keys 节点）"
 
 # ---------------------------------------------------------------- 2c. Type-C DP
 info "安装 Type-C DP 支持（开机默认 1080p，HDMI 不受影响）"
-install -m 0755 "$HERE/dp-altmode/station-p1-dp-on.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-fix.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-mode-guard.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-usb3-refresh.sh" /usr/local/bin/
@@ -84,7 +83,6 @@ install -m 0644 "$HERE/dp-altmode/station-p1-layout.service" /etc/systemd/system
 install -m 0644 "$HERE/dp-altmode/station-p1-dp.service" /etc/systemd/system/
 install -m 0644 "$HERE/dp-altmode/station-p1-usb3-refresh.service" /etc/systemd/system/
 install -m 0644 "$HERE/dp-altmode/99-station-p1-usb3-refresh.rules" /etc/udev/rules.d/
-install -m 0644 "$HERE/dp-altmode/49-station-p1-dp.rules" /etc/polkit-1/rules.d/
 # 开机内核阶段不加载 DP altmode（部分 USB-C→DP 适配器会让 cdn-dp 训练卡死）；
 # 由 station-p1-dp.service 在 multi-user 阶段加载并重绑 fusb302 一次。
 install -m 0644 "$HERE/dp-altmode/blacklist-typec-dp.conf" /etc/modprobe.d/
@@ -100,18 +98,18 @@ rm -f /etc/systemd/system/station-p1-display-boot.service \
       /usr/local/bin/station-p1-dp-mode.sh
 systemctl daemon-reload
 
-# 桌面图标 + 清理旧的自启动/用户服务
+# DP 现在开机自动点亮，不再需要桌面的「启用 USB-C DP」手动工具，清理旧安装
+rm -f /usr/local/bin/station-p1-dp-on.sh \
+      /etc/polkit-1/rules.d/49-station-p1-dp.rules \
+      "/usr/local/share/applications/启用USB-C DP.desktop"
 for home in /home/*; do
 	[ -d "$home" ] || continue
 	u=$(basename "$home")
 	id "$u" >/dev/null 2>&1 || continue
 	rm -f "$home/.config/systemd/user/station-p1-dp-mode.service" \
 	      "$home/.config/systemd/user/default.target.wants/station-p1-dp-mode.service" \
-	      "$home/.config/autostart/station-p1-dp-mode.desktop" 2>/dev/null || true
-	if [ -d "$home/Desktop" ]; then
-		install -m 0755 -o "$u" -g "$u" "$HERE/dp-altmode/启用USB-C DP.desktop" \
-			"$home/Desktop/启用USB-C DP.desktop"
-	fi
+	      "$home/.config/autostart/station-p1-dp-mode.desktop" \
+	      "$home/Desktop/启用USB-C DP.desktop" 2>/dev/null || true
 done
 info "显示策略：DP 开机 1920x1080，HDMI 保持原行为；DP 音频 card 'dp-sound' 随 DTB 启用"
 
