@@ -1,12 +1,12 @@
 [Unit]
-Description=Station P1 Pro Type-C DP alt mode fix
+Description=Station P1 Pro Type-C DP alt mode (after boot)
 After=multi-user.target
 ConditionPathExists=/sys/bus/i2c/drivers/typec_fusb302
 
 [Service]
 Type=oneshot
-ExecStartPre=/sbin/modprobe typec_displayport
-ExecStart=/usr/local/bin/station-p1-dp-fix.sh
+# never block boot: the rebind can hang on some adapters, run it detached
+ExecStart=/bin/sh -c "modprobe typec_displayport; timeout 25 /usr/local/bin/station-p1-dp-fix.sh >/dev/null 2>&1 &"
 RemainAfterExit=yes
 
 [Install]

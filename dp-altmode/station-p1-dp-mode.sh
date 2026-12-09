@@ -5,6 +5,9 @@
 # Layout is only applied when an output connects (or at login); later changes
 # made in the desktop display settings are left alone.
 export DISPLAY="${DISPLAY:-:0}"
+# single instance
+exec 9>/tmp/station-p1-dp-mode.lock
+flock -n 9 || exit 0
 layout() {
 	local dp hdmi
 	dp=$(xrandr 2>/dev/null | grep -c '^DP-1 connected')

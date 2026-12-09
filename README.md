@@ -248,8 +248,14 @@ $R rd
 - `tcphy0` / `u2phy0` / `dwc3_0` 的 extcon、`dr_mode=otg`、`snps,usb3-phy-reset-quirk`
 
 另外 fusb302 是内建驱动，altmode 设备在 udev/typec_displayport 可用之前就创建了，
-所以开机时 DP 驱动不会绑定。`station-p1-dp.service` 在开机后重绑一次 fusb302
-（只在 typec_displayport 未绑定时执行），DP 就能自动出画面。
+所以开机时 DP 驱动不会绑定。而且部分 USB-C→DP 适配器在开机阶段就让 cdn-dp 训练，
+会把整机卡死。因此：
+
+- `/etc/modprobe.d/blacklist-typec-dp.conf`：**开机阶段不加载** `typec_displayport`
+- `station-p1-dp.service`：系统起来后再 `modprobe typec_displayport` 并（必要时）重绑
+  fusb302；重绑在后台执行并带 25 秒超时，**不会阻塞开机**
+
+开机稳定后再点亮 DP，出问题最多是 DP 不亮，不会影响系统启动。
 
 **默认布局**（`station-p1-dp-mode.sh`，登录/接入时应用一次，之后用户在设置里改就保持）：
 

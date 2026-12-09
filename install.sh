@@ -79,17 +79,22 @@ info "安装 Type-C DP alt mode 开机修复"
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-fix.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-mode.sh" /usr/local/bin/
 install -m 0644 "$HERE/dp-altmode/station-p1-dp.service" /etc/systemd/system/
+# 开机阶段先不加载 DP altmode（部分 USB-C→DP 适配器会让 cdn-dp 训练卡死，
+# 导致整机起不来）；由 station-p1-dp.service 在系统起来后再加载
+install -m 0644 "$HERE/dp-altmode/blacklist-typec-dp.conf" /etc/modprobe.d/
 systemctl daemon-reload
 systemctl enable station-p1-dp.service || true
 
-# 每个用户登录后守护 DP 模式（3200x2000 会花屏/断链，强制 1080p）
+# 每个用户：登录后应用默认显示布局（DP 1080p + HDMI 1080p 右侧扩展）
 for home in /home/*; do
 	[ -d "$home" ] || continue
 	u=$(basename "$home")
 	id "$u" >/dev/null 2>&1 || continue
-	install -d -m 0755 -o "$u" -g "$u" "$home/.config/autostart"
-	install -m 0644 -o "$u" -g "$u" "$HERE/dp-altmode/station-p1-dp-mode.desktop" \
-		"$home/.config/autostart/station-p1-dp-mode.desktop"
+	ud="$home/.config/systemd/user"
+	install -d -m 0755 -o "$u" -g "$u" "$ud" "$ud/default.target.wants"
+	install -m 0644 -o "$u" -g "$u" "$HERE/dp-altmode/station-p1-dp-mode.service" "$ud/"
+	ln -sf ../station-p1-dp-mode.service "$ud/default.target.wants/station-p1-dp-mode.service"
+	rm -f "$home/.config/autostart/station-p1-dp-mode.desktop" 2>/dev/null || true
 done
 
 # ---------------------------------------------------------------- 3. U-Boot

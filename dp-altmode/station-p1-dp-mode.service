@@ -1,0 +1,12 @@
+[Unit]
+Description=Station P1 Pro default display layout (DP + HDMI 1080p)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/station-p1-dp-mode.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
