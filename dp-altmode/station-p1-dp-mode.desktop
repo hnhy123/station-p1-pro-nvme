@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Station P1 Pro DP mode guard
+Exec=/usr/local/bin/station-p1-dp-mode.sh
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

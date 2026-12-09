@@ -251,11 +251,16 @@ $R rd
 所以开机时 DP 驱动不会绑定。`station-p1-dp.service` 在开机后重绑一次 fusb302
 （只在 typec_displayport 未绑定时执行），DP 就能自动出画面。
 
+**注意分辨率**：显示器首选 3200×2000@60（419MHz 像素时钟）会超出 RK3399 这条
+Type-C DP 链路的稳定能力，表现为花屏或训练失败后断开。`station-p1-dp-mode.sh`
+在用户登录后守护：DP 连接且宽度 >2560 时强制切到 1920×1080。
+
 验证：
 
 ```bash
 cat /sys/class/drm/card0-DP-1/status        # connected
 ls /sys/bus/typec/drivers/typec_displayport/  # *-partner.* 已绑定
+xrandr | grep '^DP-1'                        # 1920x1080
 ```
 
 文件：
