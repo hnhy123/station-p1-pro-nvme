@@ -262,17 +262,27 @@ DP 链路训练失败/花屏），HDMI 完全不受影响、保持原行为。`t
 不碰 HDMI、不改布局。桌面图标 **「启用 USB-C DP」** 可手动强制点亮。
 如果 DP 点亮过程中整机卡死：断电（12V）重启，系统本身不受影响。
 
-> **DPMS 关屏 / 拔插注意**：守护脚本要区分两种状态（只看
-> `/sys/class/drm/card0-DP-1/{status,dpms,enabled}`，不先调 xrandr）：
+> **电源管理 / 熄屏 / 拔插（重要，2026-12-10 根因修复）**
 >
-> | 状态 | status | dpms | enabled | 动作 |
-> |---|---|---|---|---|
-> | 空闲熄屏 | connected | Off | enabled | **跳过**（此时设模式会和 X/cdn-dp 死锁，整机卡死） |
-> | 刚拔插 / 未启用 | connected | Off | disabled | 设 1920×1080（这就是重新点亮 DP 的动作） |
-> | 正常显示 | connected | On | enabled | 设 1920×1080（防止 3200×2000） |
+> 1. **VBUS 必须由 TCPM 独占控制**。原 vendor DTB 有两个问题：
+>    - `vcc_vbus_typec1` 带 `regulator-always-on`
+>    - `u2phy0` 的 `otg-port` 把 `vcc_vbus_typec1` 当 `phy-supply`
 >
-> 之前只判断 `dpms != On` 就跳过，导致拔插后 DP 不再点亮；现在按上表处理，
-> 熄屏/键盘唤醒和拔插重连都正常。
+>    只要其中一个在，Type-C 5V 就会在 TCPM 协商前被拉高，TCPM 永远等不到
+>    vSafe0V，状态机停在 `SRC_ATTACH_WAIT`：没有 partner、没有 DP，拔插也救不回。
+>    DTB 已去掉这两处（`regulator-always-on` 和 otg-port 的 `phy-supply`），
+>    现在 VBUS 由 fusb302/TCPM 在 attach 时打开、detach 时关闭，拔插稳定。
+>
+> 2. **稳态下不能反复调 xrandr**。设模式的 X 请求会让屏幕退出黑屏（黑了 4 秒
+>    又亮）；更严重的是在屏保黑屏/DPMS-off 状态下调用 xrandr 会让 X/cdn-dp
+>    死锁、整机卡死。`station-p1-dp-mode-guard.sh` 现在只在 sysfs 状态
+>    （`status/dpms/enabled`）变化时动作一次：先 `xset s reset` 解除屏保，
+>    再设 1920×1080；平时只读 sysfs，不碰 X。
+>
+> 3. 熄屏用 **X screen saver 软件黑屏**（600 秒），并常驻 `xset -dpms`；
+>    画面全黑但 DP 链路保持，键盘/鼠标一动立即恢复。代价是显示器背光不关。
+>
+> 已验证：开机（线插着或后插）、拔插重连、15 秒熄屏→键盘唤醒、DP 音频均正常。
 
 **DP 音频**：DTB 里新增 `dp-sound`（simple-audio-card：cpu = `&spdif`，
 codec = `<&dp 1>` 的 spdif-hifi），并启用 `spdif@ff870000`。内核的 cdn-dp 已经在

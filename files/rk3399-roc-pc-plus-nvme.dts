@@ -2100,7 +2100,6 @@
 				interrupts = <0x00 0x67 0x04 0x00 0x00 0x68 0x04 0x00 0x00 0x6a 0x04 0x00>;
 				interrupt-names = "otg-bvalid", "otg-id", "linestate";
 				status = "okay";
-				phy-supply = <0x3d>;
 				phandle = <0x2c>;
 
 				port {
@@ -3951,7 +3950,6 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <0xcc>;
 		regulator-name = "vcc_vbus_typec1";
-		regulator-always-on;
 		vin-supply = <0xcb>;
 		phandle = <0x3d>;
 	};
