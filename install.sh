@@ -74,6 +74,13 @@ for home in /home/*; do
 done
 info "音频修复完成（DTB 里已包含电源键 gpio-keys 节点）"
 
+# ---------------------------------------------------------------- 2c. Type-C DP
+info "安装 Type-C DP alt mode 开机修复"
+install -m 0755 "$HERE/dp-altmode/station-p1-dp-fix.sh" /usr/local/bin/
+install -m 0644 "$HERE/dp-altmode/station-p1-dp.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable station-p1-dp.service || true
+
 # ---------------------------------------------------------------- 3. U-Boot
 [ -b "$EMMC" ] || die "找不到 $EMMC（eMMC 启动设备）"
 

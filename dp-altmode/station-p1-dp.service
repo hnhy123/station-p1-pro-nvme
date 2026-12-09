@@ -1,0 +1,13 @@
+[Unit]
+Description=Station P1 Pro Type-C DP alt mode fix
+After=multi-user.target
+ConditionPathExists=/sys/bus/i2c/drivers/typec_fusb302
+
+[Service]
+Type=oneshot
+ExecStartPre=/sbin/modprobe typec_displayport
+ExecStart=/usr/local/bin/station-p1-dp-fix.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

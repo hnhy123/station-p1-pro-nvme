@@ -577,8 +577,9 @@
 			interrupts = <0x00 0x69 0x04 0x00>;
 			clocks = <0x08 0x81 0x08 0xf6 0x08 0x83>;
 			clock-names = "ref", "bus_early", "suspend";
-			dr_mode = "host";
+			dr_mode = "otg";
 			phys = <0x2c 0x2d>;
+			extcon = <0xa10>;
 			phy-names = "usb2-phy", "usb3-phy";
 			phy_type = "utmi_wide";
 			snps,dis_enblslpm_quirk;
@@ -635,13 +636,14 @@
 		assigned-clock-rates = <0x5f5e100 0xbebc200>;
 		clocks = <0x08 0x72 0x08 0x175 0x08 0xa1 0x08 0x16f>;
 		clock-names = "core-clk", "pclk", "spdif", "grf";
-		phys = <0x30 0x31>;
+		phys = <0x30>;
+		extcon = <0xa10>;
 		power-domains = <0x1b 0x15>;
 		resets = <0x08 0x103 0x08 0x148 0x08 0x14a 0x08 0xfd>;
 		reset-names = "spdif", "dptx", "apb", "core";
 		rockchip,grf = <0x1c>;
 		#sound-dai-cells = <0x01>;
-		status = "disabled";
+		status = "okay";
 		phandle = <0xe2>;
 
 		ports {
@@ -852,8 +854,63 @@
 			pinctrl-names = "default";
 			pinctrl-0 = <0x3c>;
 			vbus-supply = <0x3d>;
+
+			usb-role-switch = <0xa10>;
+			extcon = <0xa10>;
+
 			status = "okay";
 			phandle = <0xeb>;
+			connector {
+				compatible = "usb-c-connector";
+				data-role = "dual";
+				label = "USB-C";
+				power-role = "dual";
+				try-power-role = "sink";
+				source-pdos = <0x4019078>;
+				sink-pdos = <0x4019032>;
+				op-sink-microwatt = <0x4c4b40>;
+				mode-switch = <0xa10>;
+				orientation-switch = <0xa10>;
+
+				altmodes {
+					dp {
+						svid = /bits/ 16 <0xff01>;
+						vdo = <0x1c46>;
+					};
+				};
+
+				ports {
+					#address-cells = <0x01>;
+					#size-cells = <0x00>;
+
+					port@0 {
+						reg = <0x00>;
+
+						endpoint {
+							remote-endpoint = <0xa13>;
+							phandle = <0xa14>;
+						};
+					};
+
+					port@1 {
+						reg = <0x01>;
+
+						endpoint {
+							remote-endpoint = <0xa15>;
+							phandle = <0xa16>;
+						};
+					};
+
+					port@2 {
+						reg = <0x02>;
+
+						endpoint {
+							remote-endpoint = <0xa17>;
+							phandle = <0xa18>;
+						};
+					};
+				};
+			};
 		};
 	};
 
@@ -2024,6 +2081,8 @@
 			clock-names = "phyclk";
 			#clock-cells = <0x00>;
 			clock-output-names = "clk_usbphy0_480m";
+			extcon = <0xa10>;
+			extcon,ignore-usb;
 			status = "okay";
 			phandle = <0x28>;
 
@@ -2043,6 +2102,13 @@
 				status = "okay";
 				phy-supply = <0x3d>;
 				phandle = <0x2c>;
+
+				port {
+					endpoint {
+						remote-endpoint = <0xa14>;
+						phandle = <0xa13>;
+					};
+				};
 			};
 		};
 
@@ -2109,17 +2175,32 @@
 		resets = <0x08 0x95 0x08 0x94 0x08 0x14c>;
 		reset-names = "uphy", "uphy-pipe", "uphy-tcphy";
 		rockchip,grf = <0x1c>;
+		extcon = <0xa10>;
 		status = "okay";
 		phandle = <0x11a>;
 
 		dp-port {
 			#phy-cells = <0x00>;
 			phandle = <0x30>;
+
+			port {
+				endpoint {
+					remote-endpoint = <0xa18>;
+					phandle = <0xa17>;
+				};
+			};
 		};
 
 		usb3-port {
 			#phy-cells = <0x00>;
 			phandle = <0x2d>;
+
+			port {
+				endpoint {
+					remote-endpoint = <0xa16>;
+					phandle = <0xa15>;
+				};
+			};
 		};
 	};
 
@@ -3974,6 +4055,15 @@
 			wakeup-source;
 			debounce-interval = <0x64>;
 		};
+	};
+
+	typec-extcon {
+		compatible = "linux,typec-extcon-bridge";
+		usb-role-switch;
+		orientation-switch;
+		mode-switch;
+		svid = /bits/ 16 <0xff01>;
+		phandle = <0xa10>;
 	};
 
 	__symbols__ {

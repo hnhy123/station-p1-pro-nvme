@@ -235,7 +235,37 @@ $R rd
 
 ---
 
-## 9. 音频（HDMI / 3.5mm）与电源键
+## 9. Type-C DisplayPort（DP 1.2 alt mode）
+
+主线 rk3399 DTB 里 `dp@fec00000` 默认 disabled，且 RK3399 的 Type-C DP 需要
+`typec-extcon` 桥接（Armbian 内核已带 `typec-extcon.ko` / `typec_displayport.ko`）。
+
+新 DTB 补了：
+
+- `typec-extcon` 桥（`linux,typec-extcon-bridge`）
+- `cdn_dp`：status okay、`extcon`、`phys = <&tcphy0_dp>`
+- fusb0 connector：PDO、`mode-switch`/`orientation-switch`、DP altmode、3 个 port 的 graph
+- `tcphy0` / `u2phy0` / `dwc3_0` 的 extcon、`dr_mode=otg`、`snps,usb3-phy-reset-quirk`
+
+另外 fusb302 是内建驱动，altmode 设备在 udev/typec_displayport 可用之前就创建了，
+所以开机时 DP 驱动不会绑定。`station-p1-dp.service` 在开机后重绑一次 fusb302
+（只在 typec_displayport 未绑定时执行），DP 就能自动出画面。
+
+验证：
+
+```bash
+cat /sys/class/drm/card0-DP-1/status        # connected
+ls /sys/bus/typec/drivers/typec_displayport/  # *-partner.* 已绑定
+```
+
+文件：
+
+| 文件 | 说明 |
+|---|---|
+| `dp-altmode/station-p1-dp-fix.sh` | 重绑 fusb302（幂等） |
+| `dp-altmode/station-p1-dp.service` | 开机执行 |
+
+## 10. 音频（HDMI / 3.5mm）与电源键
 
 已合并进 `install.sh`：
 
@@ -264,7 +294,7 @@ audio-output.sh status    # 列出所有 sink
 | `audio-power/station-p1-sink.desktop` | 用户登录自动执行 |
 | `audio-power/audio-output.sh` | 手动切换输出 |
 
-## 10. 切换启动设备（M.2 / TF / eMMC）
+## 11. 切换启动设备（M.2 / TF / eMMC）
 
 `switch-boot/` 是独立的小工具，带菜单和桌面图标：
 
@@ -291,7 +321,7 @@ sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
 
 > 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
 
-## 11. 注意
+## 12. 注意
 
 - 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
 - 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；
