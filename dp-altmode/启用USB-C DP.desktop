@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=启用 USB-C DP
+Version=1.0
+Exec=pkexec /usr/local/bin/station-p1-dp-on.sh
+Comment=手动启用 USB-C DisplayPort 输出
+Icon=video-display
+Type=Application
+Terminal=true
+StartupNotify=true
+Categories=System;Utility;

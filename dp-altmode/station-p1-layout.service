@@ -1,0 +1,12 @@
+[Unit]
+Description=Station P1 Pro single display output (DP or HDMI)
+After=graphical.target display-manager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/station-p1-layout-single.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

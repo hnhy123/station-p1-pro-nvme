@@ -235,52 +235,25 @@ $R rd
 
 ---
 
-## 9. Type-C DisplayPort（DP 1.2 alt mode）
+## 9. Type-C DisplayPort（DP 1.2 alt mode，手动启用）
 
 主线 rk3399 DTB 里 `dp@fec00000` 默认 disabled，且 RK3399 的 Type-C DP 需要
 `typec-extcon` 桥接（Armbian 内核已带 `typec-extcon.ko` / `typec_displayport.ko`）。
 
-新 DTB 补了：
+新 DTB 补了：`typec-extcon` 桥、`cdn-dp` enable + extcon + `tcphy0_dp`、fusb0
+connector（PDO / mode-switch / orientation-switch / altmode / 3 个 port graph）、
+`tcphy0`/`u2phy0`/`dwc3` 的 extcon 和 `dr_mode=otg`。
 
-- `typec-extcon` 桥（`linux,typec-extcon-bridge`）
-- `cdn_dp`：status okay、`extcon`、`phys = <&tcphy0_dp>`
-- fusb0 connector：PDO、`mode-switch`/`orientation-switch`、DP altmode、3 个 port 的 graph
-- `tcphy0` / `u2phy0` / `dwc3_0` 的 extcon、`dr_mode=otg`、`snps,usb3-phy-reset-quirk`
+**重要：DP 默认不在开机时启用。** 某些 USB-C→DP 适配器会让 cdn-dp 链路训练在内核里
+卡死（整机无响应），所以：
 
-另外 fusb302 是内建驱动，altmode 设备在 udev/typec_displayport 可用之前就创建了，
-所以开机时 DP 驱动不会绑定。而且部分 USB-C→DP 适配器在开机阶段就让 cdn-dp 训练，
-会把整机卡死。因此：
+- `/etc/modprobe.d/blacklist-typec-dp.conf` 让 `typec_displayport` 开机不加载
+- 需要 DP 时点桌面图标 **「启用 USB-C DP」**（或 `sudo station-p1-dp-on.sh`），
+  它会加载模块并（必要时）重绑 fusb302 来点亮 DP
+- `station-p1-layout.service`：DP/HDMI **二选一**，先连上的优先（开机时 DP 优先），
+  固定 1920×1080；拔掉后另一个自动接管；想同时用两个就停掉这个服务
 
-- `/etc/modprobe.d/blacklist-typec-dp.conf`：**开机阶段不加载** `typec_displayport`
-- `station-p1-dp.service`：系统起来后再 `modprobe typec_displayport` 并（必要时）重绑
-  fusb302；重绑在后台执行并带 25 秒超时，**不会阻塞开机**
-
-开机稳定后再点亮 DP，出问题最多是 DP 不亮，不会影响系统启动。
-
-**默认布局**（`station-p1-dp-mode.sh`，登录/接入时应用一次，之后用户在设置里改就保持）：
-
-- DP（USB-C）1920×1080 主屏，位置 0,0
-- HDMI 1920×1080，放在 DP 右侧（3840×1080 扩展桌面）
-- 只接一个时，那个输出单独 1080p
-
-注意：显示器首选 3200×2000@60（419MHz 像素时钟）超出 RK3399 Type-C DP 链路稳定能力，
-会花屏/断链；两个输出如果都放在 0,0 重叠（XFCE 默认），DP 可能表现为“无信号”，
-并排布局就正常。
-
-验证：
-
-```bash
-cat /sys/class/drm/card0-DP-1/status        # connected
-ls /sys/bus/typec/drivers/typec_displayport/  # *-partner.* 已绑定
-xrandr | grep '^DP-1'                        # 1920x1080
-```
-
-文件：
-
-| 文件 | 说明 |
-|---|---|
-| `dp-altmode/station-p1-dp-fix.sh` | 重绑 fusb302（幂等） |
-| `dp-altmode/station-p1-dp.service` | 开机执行 |
+如果点「启用 USB-C DP」后整机卡死：断电（12V）重启即可，系统本身不受影响。
 
 ## 10. 音频（HDMI / 3.5mm）与电源键
 
