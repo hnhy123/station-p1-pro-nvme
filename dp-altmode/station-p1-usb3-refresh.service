@@ -1,0 +1,13 @@
+[Unit]
+Description=Station P1 Pro USB3 refresh after a DP session
+After=multi-user.target
+ConditionPathExists=/sys/bus/platform/drivers/dwc3/fe800000.usb
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/station-p1-usb3-refresh.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -79,14 +79,17 @@ info "安装 Type-C DP 支持（开机默认 1080p，HDMI 不受影响）"
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-on.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-fix.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-mode-guard.sh" /usr/local/bin/
+install -m 0755 "$HERE/dp-altmode/station-p1-usb3-refresh.sh" /usr/local/bin/
 install -m 0644 "$HERE/dp-altmode/station-p1-layout.service" /etc/systemd/system/
 install -m 0644 "$HERE/dp-altmode/station-p1-dp.service" /etc/systemd/system/
+install -m 0644 "$HERE/dp-altmode/station-p1-usb3-refresh.service" /etc/systemd/system/
 install -m 0644 "$HERE/dp-altmode/49-station-p1-dp.rules" /etc/polkit-1/rules.d/
 # 开机内核阶段不加载 DP altmode（部分 USB-C→DP 适配器会让 cdn-dp 训练卡死）；
 # 由 station-p1-dp.service 在 multi-user 阶段加载并重绑 fusb302 一次。
 install -m 0644 "$HERE/dp-altmode/blacklist-typec-dp.conf" /etc/modprobe.d/
 systemctl daemon-reload
-systemctl enable station-p1-dp.service station-p1-layout.service || true
+systemctl enable station-p1-dp.service station-p1-layout.service \
+	station-p1-usb3-refresh.service || true
 # 清理早期的“桌面后判断一次 / 二选一”实验：当前策略是开机点亮 DP + 只固定 1080p
 systemctl disable station-p1-display-boot.service 2>/dev/null || true
 rm -f /etc/systemd/system/station-p1-display-boot.service \

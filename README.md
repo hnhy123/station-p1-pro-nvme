@@ -295,6 +295,18 @@ codec = `<&dp 1>` 的 spdif-hifi），并启用 `spdif@ff870000`。内核的 cdn
 probe 失败（`ASoC: can't create pcm ... :-22`）。所以 DTB 里把未使用的
 `i2s@ff880000` 改为 `disabled`，把线程让给 HDMI + DP + 3.5mm。
 
+**USB-C 数据口（U 盘）**：Type-C 上的 dwc3（`fe800000.usb`）在 DTB 里固定为
+`dr_mode = "host"`，保留 USB2 + USB3（tcphy0 usb3）两条通路，不再做 OTG 动态
+角色切换。原因是这块板的内核里 extcon 通知会触发但不会真正把 dwc3 切到 host，
+而用 unbind/bind 强行切换会破坏 extcon 通知链（出现 `0x00` 回调 trace）。固定
+host 后 U 盘热插拔走原生 xHCI，稳定可用。
+
+DP altmode 和 USB3 共用 tcphy0 的 lane：一次 DP 会话结束后 USB3 PHY 可能不会
+自动恢复，U 盘会降速到 480M（USB2）。`station-p1-usb3-refresh.service` 会在
+DP 断开时重绑一次 dwc3，让下一次插入的 U 盘恢复 USB3（5000M）。
+
+代价：这个 Type-C 口固定为 host（不再支持 USB gadget/device 模式）。
+
 ## 10. 音频（HDMI / USB-C DP / 3.5mm）与电源键
 
 已合并进 `install.sh`：
