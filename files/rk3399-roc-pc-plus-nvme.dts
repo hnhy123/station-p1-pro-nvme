@@ -2258,7 +2258,7 @@
 		pinctrl-0 = <0x90>;
 		power-domains = <0x1b 0x1c>;
 		#sound-dai-cells = <0x00>;
-		status = "disabled";
+		status = "okay";
 		phandle = <0x11d>;
 	};
 
@@ -2276,7 +2276,7 @@
 		pinctrl-1 = <0x92>;
 		power-domains = <0x1b 0x1c>;
 		#sound-dai-cells = <0x00>;
-		status = "okay";
+		status = "disabled";
 		rockchip,playback-channels = <0x08>;
 		rockchip,capture-channels = <0x08>;
 		phandle = <0x11e>;
@@ -2530,6 +2530,21 @@
 
 		simple-audio-card,codec {
 			sound-dai = <0xa6>;
+		};
+	};
+
+	dp-sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,format = "spdif";
+		simple-audio-card,name = "dp-sound";
+		status = "okay";
+
+		simple-audio-card,cpu {
+			sound-dai = <0x11d>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <0xe2 0x01>;
 		};
 	};
 

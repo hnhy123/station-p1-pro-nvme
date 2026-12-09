@@ -5,8 +5,8 @@ ConditionPathExists=/sys/bus/i2c/drivers/typec_fusb302
 
 [Service]
 Type=oneshot
-# never block boot: the rebind can hang on some adapters, run it detached
-ExecStart=/bin/sh -c "modprobe typec_displayport; timeout 25 /usr/local/bin/station-p1-dp-fix.sh >/dev/null 2>&1 &"
+ExecStartPre=/sbin/modprobe typec_displayport
+ExecStart=/usr/local/bin/station-p1-dp-fix.sh
 RemainAfterExit=yes
 
 [Install]

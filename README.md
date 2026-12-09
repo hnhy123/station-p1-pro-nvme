@@ -1,10 +1,13 @@
-# Station P1 Pro (ROC-RK3399-PC Pro) — Armbian M.2 NVMe + WiFi 补丁
+# Station P1 Pro (ROC-RK3399-PC Pro) — Armbian 功能补丁合集
 
 让 Armbian（`station-p1`，RK3399）在 Firefly ROC-RK3399-PC Pro / Station P1 Pro 上：
 
 - **识别 M.2 NVMe 固态**（PCIe 2.1 **x2** @ 2.5GT/s，按官方规格）
 - **从 M.2 启动**，启动顺序 **TF 卡 → M.2 → eMMC**
 - **启用板载 WiFi**（AP6356S / BCM43456，SDIO）
+- **HDMI / USB-C DP / 3.5mm 音频**，物理电源键
+- **USB-C DisplayPort alt mode**（开机 1080p，HDMI 不受影响）
+- 附带两个可选小工具：**切换启动盘**、**CPU 性能模式**
 
 测试环境：Armbian community 26.11.0-trunk.137，内核 6.18.64-current-rockchip64，U-Boot 2022.07。
 
@@ -37,7 +40,10 @@ sudo ./install.sh
 2. 修改 `/boot/extlinux/extlinux.conf` 的 `fdt` 指向该 DTB；
 3. 备份并写入带 NVMe 支持的 U-Boot 到 eMMC（sector 16384 / 8MiB）；
 4. 通过 `fw_setenv` 设置 `boot_targets="mmc1 nvme0 mmc0 usb0 pxe dhcp sf0"`、`bootdelay=3`；
-5. 如果发现两块盘 root UUID 相同（同一镜像克隆），自动给当前系统分配新 UUID 并更新 fstab/extlinux。
+5. 如果发现两块盘 root UUID 相同（同一镜像克隆），自动给当前系统分配新 UUID 并更新 fstab/extlinux；
+6. 安装音频修复（耳机 DAPM 开关 + 默认输出选择）和 USB-C DP 服务（开机 1080p）。
+
+CPU 性能模式和切换启动盘是 `switch-boot/` 里的独立小工具，见第 11、12 节。
 
 可选：
 
@@ -57,6 +63,10 @@ sudo ./install.sh --with-spl
 | 不能从 M.2 启动 / 启动顺序 | ✅ 写 NVMe U-Boot + 设置 TF→NVMe→eMMC |
 | WiFi 不工作（无 wlan0） | ✅ DTB 启用 sdio0 + vcc_wifi |
 | 5G WiFi 搜不到（ch36-48） | ⚠️ 需要参数：`WIFI_REGCOUNTRY=US sudo -E ./install.sh`（或把路由器 5G 改到 149-165 后保持 CN） |
+| 3.5mm 耳机没声音 | ✅ 耳机 DAPM 开关服务 |
+| HDMI / USB-C DP 没声音 | ✅ DTB 声卡 + 默认输出自动选择 |
+| 物理电源键无效 | ✅ DTB gpio-keys |
+| USB-C DP 不显示 | ✅ DTB + 开机 DP 服务（固定 1080p） |
 
 > **只给当前运行的系统盘打补丁。**
 > 如果 eMMC 和 M.2 都刷了 Armbian，请分别在两个系统里各跑一次 `install.sh`。
@@ -235,7 +245,7 @@ $R rd
 
 ---
 
-## 9. Type-C DisplayPort（DP 1.2 alt mode，手动启用）
+## 9. Type-C DisplayPort（DP 1.2 alt mode + DP 音频）
 
 主线 rk3399 DTB 里 `dp@fec00000` 默认 disabled，且 RK3399 的 Type-C DP 需要
 `typec-extcon` 桥接（Armbian 内核已带 `typec-extcon.ko` / `typec_displayport.ko`）。
@@ -244,33 +254,34 @@ $R rd
 connector（PDO / mode-switch / orientation-switch / altmode / 3 个 port graph）、
 `tcphy0`/`u2phy0`/`dwc3` 的 extcon 和 `dr_mode=otg`。
 
-**开机显示规则**：
-
-| 开机时插着 | 显示 |
-|---|---|
-| 只有 HDMI | HDMI 1920×1080 |
-| 只有 USB-C DP | 自动点亮 DP，1920×1080 |
-| 两个都插 | **HDMI 优先**，DP 不点亮 |
-
-运行中插拔：两个都插时 HDMI 优先；拔掉当前输出后另一个接管；DP 拔掉再插回会自动恢复。固定 1920×1080
-（显示器首选的 3200×2000@60 会让 RK3399 这条 DP 链路训练失败/花屏）。
-
-实现上为了启动可靠：`typec_displayport` 开机阶段不加载（blacklist），
-由 `station-p1-display-boot.service` 在桌面起来后判断一次——HDMI 不在且有
-USB-C 设备时才加载并点亮 DP；运行中的 `station-p1-layout.service` 负责输出切换，
-并在 DP **新插入的那一刻**尝试启用一次（不循环重绑），所以拔掉再插回会自动恢复。
-桌面图标 **「启用 USB-C DP」** 可随时手动强制点亮（`sudo station-p1-dp-on.sh`）。
-
+**显示**：DP 开机默认 1920×1080（显示器首选的 3200×2000@60 会让 RK3399 这条
+DP 链路训练失败/花屏），HDMI 完全不受影响、保持原行为。`typec_displayport`
+开机阶段不加载（blacklist），`station-p1-dp.service` 在 multi-user 阶段加载并
+在需要时重绑 fusb302（`7-0022`）一次；`station-p1-layout.service` 里的
+`station-p1-dp-mode-guard.sh` 只做一件事：DP 接上后把 DP-1 设成 1920×1080，
+不碰 HDMI、不改布局。桌面图标 **「启用 USB-C DP」** 可手动强制点亮。
 如果 DP 点亮过程中整机卡死：断电（12V）重启，系统本身不受影响。
 
-## 10. 音频（HDMI / 3.5mm）与电源键
+**DP 音频**：DTB 里新增 `dp-sound`（simple-audio-card：cpu = `&spdif`，
+codec = `<&dp 1>` 的 spdif-hifi），并启用 `spdif@ff870000`。内核的 cdn-dp 已经在
+`dp@fec00000` 下注册了 hdmi-codec 设备，所以只需要这张 machine card 即可，
+`aplay -l` 会多出 `card X: dpsound [dp-sound]`。
+
+注意：RK3399 的 `dmac_bus` 只有 **6 个物理 DMA 线程**，而每个启用的 I2S 控制器
+在 probe 时就会占用 tx+rx 两个。原来 i2s0（本板未使用）+ i2s1（3.5mm）+ i2s2（HDMI）
+正好占满 6 个，再加 spdif 就会导致 i2s2 的 rx 拿不到通道、`hdmi-sound` 直接
+probe 失败（`ASoC: can't create pcm ... :-22`）。所以 DTB 里把未使用的
+`i2s@ff880000` 改为 `disabled`，把线程让给 HDMI + DP + 3.5mm。
+
+## 10. 音频（HDMI / USB-C DP / 3.5mm）与电源键
 
 已合并进 `install.sh`：
 
 - **3.5mm 没声音**：主线下耳机检测不可靠，`Headphones` DAPM 开关默认关闭。
   `station-p1-audio.service` 开机把该开关强制打开，并拉满输出音量。
-- **HDMI 没声音**：桌面默认输出原本是 3.5mm。每个用户登录时由
-  `station-p1-sink.py` 自动选择：显示器连接 → HDMI，否则 → 3.5mm。
+- **HDMI / DP 没声音**：桌面默认输出原本是 3.5mm。每个用户登录时由
+  `station-p1-sink.py` 自动选择：HDMI 接着 → HDMI，否则 DP 接着 → DP，
+  否则 → 3.5mm（与显示策略一致：两个都插时 HDMI 优先）。
 - **电源键无效**：DTB 里原本没有 `gpio-keys` 节点。新 DTB 增加了
   `GPIO0_A5` 低电平有效的 `KEY_POWER`，按电源键由 systemd-logind 处理（默认关机）。
 
@@ -278,6 +289,7 @@ USB-C 设备时才加载并点亮 DP；运行中的 `station-p1-layout.service` 
 
 ```bash
 audio-output.sh hdmi      # 默认输出切到 HDMI
+audio-output.sh dp        # 默认输出切到 USB-C DP
 audio-output.sh analog    # 默认输出切到 3.5mm
 audio-output.sh status    # 列出所有 sink
 ```
@@ -288,34 +300,44 @@ audio-output.sh status    # 列出所有 sink
 |---|---|
 | `audio-power/station-p1-audio-fix.sh` | 强制打开耳机开关、拉满音量 |
 | `audio-power/station-p1-audio.service` | 开机执行上面的脚本 |
-| `audio-power/station-p1-sink.py` | 选择 PipeWire 默认 sink（HDMI/模拟） |
+| `audio-power/station-p1-sink.py` | 选择 PipeWire 默认 sink（HDMI/DP/模拟） |
 | `audio-power/station-p1-sink.desktop` | 用户登录自动执行 |
 | `audio-power/audio-output.sh` | 手动切换输出 |
 
-## 11. 切换启动设备（M.2 / TF / eMMC）
+## 11. 桌面工具：切换启动设备 / CPU 性能模式
 
-`switch-boot/` 是独立的小工具，带菜单和桌面图标：
+`switch-boot/` 里两个小工具共用一个安装脚本，带菜单和桌面图标：
 
 ```bash
 cd switch-boot
-sudo bash install.sh          # 装到 /usr/local/bin + 应用菜单 + 桌面图标
+sudo bash install.sh          # 装两个工具到 /usr/local/bin + 应用菜单 + 桌面图标
+
 sudo switch-boot.sh           # 菜单：1 M.2 / 2 TF / 3 eMMC / 4 默认 / q 退出
 switch-boot.sh --status       # 看当前启动顺序
 sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
+
+sudo cpu_perf.sh              # 六个核心 cpufreq governor -> performance
 ```
 
-选定后 3 秒自动重启。原理是改 SPI 里的 U-Boot 环境变量 `boot_targets`；
+切换启动盘后 3 秒自动重启。原理是改 SPI 里的 U-Boot 环境变量 `boot_targets`；
 如果 SPI env 是坏 CRC，会用 `default-env.txt` 重建，不依赖 `fw_setenv`。
+
+CPU 性能模式是运行时设置，重启后恢复系统默认（`ondemand`）；只写
+`scaling_governor`，不改频率上下限。桌面图标通过 polkit 免密运行（只对
+`switch-boot.sh` 和 `cpu_perf.sh` 两个脚本）。
 
 文件：
 
 | 文件 | 说明 |
 |---|---|
-| `switch-boot/switch-boot.sh` | 主程序（菜单 + `--set/--status`） |
+| `switch-boot/switch-boot.sh` | 启动盘主程序（菜单 + `--set/--status`） |
 | `switch-boot/uboot_env.py` | 直接读写 SPI 里的 U-Boot env（含 CRC 校验/重建） |
 | `switch-boot/default-env.txt` | U-Boot 默认环境（env 损坏时用来重建） |
-| `switch-boot/switch-boot.desktop` | 桌面图标 |
-| `switch-boot/install.sh` | 安装/卸载脚本 |
+| `switch-boot/switch-boot.desktop` | 「切换启动设备」桌面/菜单图标 |
+| `switch-boot/cpu_perf.sh` | CPU 调频策略 → performance |
+| `switch-boot/cpu-perf.desktop` | 「CPU 性能模式」桌面/菜单图标 |
+| `switch-boot/49-switch-boot.rules` / `49-cpu-perf.rules` | polkit 免密规则 |
+| `switch-boot/install.sh` | 两个工具的安装/卸载脚本 |
 
 > 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
 

@@ -1,10 +1,10 @@
 [Unit]
-Description=Station P1 Pro single display output (DP or HDMI)
+Description=Station P1 Pro DP mode guard (1920x1080 only)
 After=graphical.target display-manager.service
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/station-p1-layout-single.sh
+ExecStart=/usr/local/bin/station-p1-dp-mode-guard.sh
 Restart=always
 RestartSec=5
 
