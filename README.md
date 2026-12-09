@@ -302,8 +302,10 @@ probe 失败（`ASoC: can't create pcm ... :-22`）。所以 DTB 里把未使用
 host 后 U 盘热插拔走原生 xHCI，稳定可用。
 
 DP altmode 和 USB3 共用 tcphy0 的 lane：一次 DP 会话结束后 USB3 PHY 可能不会
-自动恢复，U 盘会降速到 480M（USB2）。`station-p1-usb3-refresh.service` 会在
-DP 断开时重绑一次 dwc3，让下一次插入的 U 盘恢复 USB3（5000M）。
+自动恢复，U 盘会降速到 480M（USB2）。`99-station-p1-usb3-refresh.rules` 在
+extcon 的 `change` uevent 时触发一次性服务 `station-p1-usb3-refresh.service`，
+脚本只在 DP `1→0` 时重绑一次 dwc3（不轮询），让下一次插入的 U 盘恢复
+USB3（5000M）。
 
 代价：这个 Type-C 口固定为 host（不再支持 USB gadget/device 模式）。
 

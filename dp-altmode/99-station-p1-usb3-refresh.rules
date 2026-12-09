@@ -1,0 +1,3 @@
+# Run the USB3 refresh once on every Type-C extcon state change.
+# The script itself only acts on a DP 1->0 transition.
+ACTION=="change", SUBSYSTEM=="extcon", TAG+="systemd", ENV{SYSTEMD_WANTS}+="station-p1-usb3-refresh.service"
