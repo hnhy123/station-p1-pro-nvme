@@ -250,8 +250,9 @@ connector（PDO / mode-switch / orientation-switch / altmode / 3 个 port graph�
 - `/etc/modprobe.d/blacklist-typec-dp.conf` 让 `typec_displayport` 开机不加载
 - 需要 DP 时点桌面图标 **「启用 USB-C DP」**（或 `sudo station-p1-dp-on.sh`），
   它会加载模块并（必要时）重绑 fusb302 来点亮 DP
-- `station-p1-layout.service`：DP/HDMI **二选一**，先连上的优先（开机时 DP 优先），
-  固定 1920×1080；拔掉后另一个自动接管；想同时用两个就停掉这个服务
+- `station-p1-layout.service`：HDMI/DP **二选一**，固定 1920×1080；
+  **两个都插时 HDMI 优先**；DP 只有手动启用后才参与切换（拔掉 HDMI 后会自动接管）；
+  布局服务里**不做任何自动加载/重绑**，避免死机
 
 如果点「启用 USB-C DP」后整机卡死：断电（12V）重启即可，系统本身不受影响。
 
