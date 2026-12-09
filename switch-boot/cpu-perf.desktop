@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=CPU 性能模式
+Version=1.0
+Exec=pkexec /usr/local/bin/cpu_perf.sh
+Comment=把 RK3399 六个 CPU 核心的调频策略设为 performance
+Icon=utilities-system-monitor
+Type=Application
+Terminal=true
+StartupNotify=true
+Categories=System;Utility;
