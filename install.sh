@@ -78,13 +78,15 @@ info "音频修复完成（DTB 里已包含电源键 gpio-keys 节点）"
 info "安装 Type-C DP 支持（开机不自动点 DP，桌面手动启用）"
 install -m 0755 "$HERE/dp-altmode/station-p1-dp-on.sh" /usr/local/bin/
 install -m 0755 "$HERE/dp-altmode/station-p1-layout-single.sh" /usr/local/bin/
+install -m 0755 "$HERE/dp-altmode/station-p1-display-boot.sh" /usr/local/bin/
 install -m 0644 "$HERE/dp-altmode/station-p1-layout.service" /etc/systemd/system/
+install -m 0644 "$HERE/dp-altmode/station-p1-display-boot.service" /etc/systemd/system/
 install -m 0644 "$HERE/dp-altmode/49-station-p1-dp.rules" /etc/polkit-1/rules.d/
 # 开机阶段不加载 DP altmode：部分 USB-C→DP 适配器会让 cdn-dp 训练卡死整个启动。
 # 需要 DP 时点桌面「启用 USB-C DP」（station-p1-dp-on.sh）。
 install -m 0644 "$HERE/dp-altmode/blacklist-typec-dp.conf" /etc/modprobe.d/
 systemctl daemon-reload
-systemctl enable station-p1-layout.service || true
+systemctl enable station-p1-layout.service station-p1-display-boot.service || true
 # 不再自动启用 DP 服务
 systemctl disable station-p1-dp.service 2>/dev/null || true
 rm -f /etc/systemd/system/station-p1-dp.service /usr/local/bin/station-p1-dp-fix.sh \

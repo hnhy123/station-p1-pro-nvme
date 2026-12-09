@@ -1,0 +1,11 @@
+[Unit]
+Description=Station P1 Pro boot display decision (HDMI priority, DP-only enable)
+After=graphical.target display-manager.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=45
+ExecStart=/usr/local/bin/station-p1-display-boot.sh
+
+[Install]
+WantedBy=graphical.target

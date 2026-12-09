@@ -244,17 +244,24 @@ $R rd
 connector（PDO / mode-switch / orientation-switch / altmode / 3 个 port graph）、
 `tcphy0`/`u2phy0`/`dwc3` 的 extcon 和 `dr_mode=otg`。
 
-**重要：DP 默认不在开机时启用。** 某些 USB-C→DP 适配器会让 cdn-dp 链路训练在内核里
-卡死（整机无响应），所以：
+**开机显示规则**：
 
-- `/etc/modprobe.d/blacklist-typec-dp.conf` 让 `typec_displayport` 开机不加载
-- 需要 DP 时点桌面图标 **「启用 USB-C DP」**（或 `sudo station-p1-dp-on.sh`），
-  它会加载模块并（必要时）重绑 fusb302 来点亮 DP
-- `station-p1-layout.service`：HDMI/DP **二选一**，固定 1920×1080；
-  **两个都插时 HDMI 优先**；DP 只有手动启用后才参与切换（拔掉 HDMI 后会自动接管）；
-  布局服务里**不做任何自动加载/重绑**，避免死机
+| 开机时插着 | 显示 |
+|---|---|
+| 只有 HDMI | HDMI 1920×1080 |
+| 只有 USB-C DP | 自动点亮 DP，1920×1080 |
+| 两个都插 | **HDMI 优先**，DP 不点亮 |
 
-如果点「启用 USB-C DP」后整机卡死：断电（12V）重启即可，系统本身不受影响。
+运行中插拔：两个都插时 HDMI 优先；拔掉当前输出后另一个接管。固定 1920×1080
+（显示器首选的 3200×2000@60 会让 RK3399 这条 DP 链路训练失败/花屏）。
+
+实现上为了启动可靠：`typec_displayport` 开机阶段不加载（blacklist），
+由 `station-p1-display-boot.service` 在桌面起来后判断一次——HDMI 不在且有
+USB-C 设备时才加载并点亮 DP；运行中的 `station-p1-layout.service` 只做输出切换，
+不做自动重绑，避免个别适配器插拔时序导致内核卡死。桌面图标 **「启用 USB-C DP」**
+可随时手动强制点亮（`sudo station-p1-dp-on.sh`）。
+
+如果 DP 点亮过程中整机卡死：断电（12V）重启，系统本身不受影响。
 
 ## 10. 音频（HDMI / 3.5mm）与电源键
 
