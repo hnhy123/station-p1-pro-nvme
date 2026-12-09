@@ -9,12 +9,8 @@ export DISPLAY=:0
 export XAUTHORITY=/var/run/lightdm/root/:0
 until xrandr --query >/dev/null 2>&1; do sleep 1; done
 
-dp_cable() {
-	for f in /sys/class/typec/port0-partner*/svid; do
-		[ -e "$f" ] || continue
-		[ "$(cat "$f" 2>/dev/null)" = "0xff01" ] && return 0
-	done
-	return 1
+partner() {
+	[ -e /sys/class/typec/port0-partner ]
 }
 dp_active() {
 	[ "$(cat /sys/class/extcon/extcon1/cable.0/state 2>/dev/null)" = "1" ]
@@ -55,8 +51,15 @@ while true; do
 	xrandr 2>/dev/null | grep -q '^DP-1 connected' && dp=1
 	if [ "$hdmi" -eq 1 ]; then
 		hdmi_on
-	elif dp_cable; then
-		dp_active || enable_dp
+	elif partner; then
+		if ! dp_active; then
+			now=$(date +%s)
+			last=$(cat /tmp/.dp-last 2>/dev/null || echo 0)
+			if [ $((now - last)) -ge 8 ]; then
+				echo "$now" > /tmp/.dp-last
+				enable_dp
+			fi
+		fi
 		if [ "$dp" -eq 1 ]; then
 			dp_on
 		fi
