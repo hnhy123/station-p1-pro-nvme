@@ -3960,6 +3960,22 @@
 		phandle = <0x903>;
 	};
 
+	gpio-keys {
+		compatible = "gpio-keys";
+		autorepeat;
+		pinctrl-names = "default";
+		pinctrl-0 = <0x165>;
+
+		power {
+			gpios = <0x21 0x05 0x01>;
+			linux,code = <0x74>;
+			label = "GPIO Key Power";
+			linux,input-type = <0x01>;
+			wakeup-source;
+			debounce-interval = <0x64>;
+		};
+	};
+
 	__symbols__ {
 		cpu_l0 = "/cpus/cpu@0";
 		cpu_l1 = "/cpus/cpu@1";

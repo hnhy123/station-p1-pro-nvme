@@ -53,6 +53,27 @@ else
 fi
 info "extlinux.conf fdt -> $BOOT_DTB (备份: $backup)"
 
+# ---------------------------------------------------------------- 2b. 音频 / 电源键
+info "安装音频修复（3.5mm 耳机开关 + 默认输出选择）"
+install -d -m 0755 /usr/local/bin
+install -m 0755 "$HERE/audio-power/station-p1-audio-fix.sh" /usr/local/bin/
+install -m 0755 "$HERE/audio-power/station-p1-sink.py" /usr/local/bin/
+install -m 0755 "$HERE/audio-power/audio-output.sh" /usr/local/bin/
+install -m 0644 "$HERE/audio-power/station-p1-audio.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now station-p1-audio.service || true
+
+# 每个用户：登录后自动选 HDMI/模拟输出
+for home in /home/*; do
+	[ -d "$home" ] || continue
+	u=$(basename "$home")
+	id "$u" >/dev/null 2>&1 || continue
+	install -d -m 0755 -o "$u" -g "$u" "$home/.config/autostart"
+	install -m 0644 -o "$u" -g "$u" "$HERE/audio-power/station-p1-sink.desktop" \
+		"$home/.config/autostart/station-p1-sink.desktop"
+done
+info "音频修复完成（DTB 里已包含电源键 gpio-keys 节点）"
+
 # ---------------------------------------------------------------- 3. U-Boot
 [ -b "$EMMC" ] || die "找不到 $EMMC（eMMC 启动设备）"
 

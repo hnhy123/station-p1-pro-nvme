@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Station P1 Pro audio sink
+Exec=/usr/bin/python3 /usr/local/bin/station-p1-sink.py
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

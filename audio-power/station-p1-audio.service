@@ -1,0 +1,12 @@
+[Unit]
+Description=Station P1 Pro audio path fix (analog headphone switch)
+After=sound.target alsa-restore.service
+Wants=alsa-restore.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/station-p1-audio-fix.sh
+
+[Install]
+WantedBy=multi-user.target

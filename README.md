@@ -235,7 +235,36 @@ $R rd
 
 ---
 
-## 9. 切换启动设备（M.2 / TF / eMMC）
+## 9. 音频（HDMI / 3.5mm）与电源键
+
+已合并进 `install.sh`：
+
+- **3.5mm 没声音**：主线下耳机检测不可靠，`Headphones` DAPM 开关默认关闭。
+  `station-p1-audio.service` 开机把该开关强制打开，并拉满输出音量。
+- **HDMI 没声音**：桌面默认输出原本是 3.5mm。每个用户登录时由
+  `station-p1-sink.py` 自动选择：显示器连接 → HDMI，否则 → 3.5mm。
+- **电源键无效**：DTB 里原本没有 `gpio-keys` 节点。新 DTB 增加了
+  `GPIO0_A5` 低电平有效的 `KEY_POWER`，按电源键由 systemd-logind 处理（默认关机）。
+
+手动切换输出：
+
+```bash
+audio-output.sh hdmi      # 默认输出切到 HDMI
+audio-output.sh analog    # 默认输出切到 3.5mm
+audio-output.sh status    # 列出所有 sink
+```
+
+文件：
+
+| 文件 | 说明 |
+|---|---|
+| `audio-power/station-p1-audio-fix.sh` | 强制打开耳机开关、拉满音量 |
+| `audio-power/station-p1-audio.service` | 开机执行上面的脚本 |
+| `audio-power/station-p1-sink.py` | 选择 PipeWire 默认 sink（HDMI/模拟） |
+| `audio-power/station-p1-sink.desktop` | 用户登录自动执行 |
+| `audio-power/audio-output.sh` | 手动切换输出 |
+
+## 10. 切换启动设备（M.2 / TF / eMMC）
 
 `switch-boot/` 是独立的小工具，带菜单和桌面图标：
 
@@ -262,7 +291,7 @@ sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
 
 > 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
 
-## 10. 注意
+## 11. 注意
 
 - 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
 - 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；
