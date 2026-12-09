@@ -262,6 +262,18 @@ DP 链路训练失败/花屏），HDMI 完全不受影响、保持原行为。`t
 不碰 HDMI、不改布局。桌面图标 **「启用 USB-C DP」** 可手动强制点亮。
 如果 DP 点亮过程中整机卡死：断电（12V）重启，系统本身不受影响。
 
+> **DPMS 关屏 / 拔插注意**：守护脚本要区分两种状态（只看
+> `/sys/class/drm/card0-DP-1/{status,dpms,enabled}`，不先调 xrandr）：
+>
+> | 状态 | status | dpms | enabled | 动作 |
+> |---|---|---|---|---|
+> | 空闲熄屏 | connected | Off | enabled | **跳过**（此时设模式会和 X/cdn-dp 死锁，整机卡死） |
+> | 刚拔插 / 未启用 | connected | Off | disabled | 设 1920×1080（这就是重新点亮 DP 的动作） |
+> | 正常显示 | connected | On | enabled | 设 1920×1080（防止 3200×2000） |
+>
+> 之前只判断 `dpms != On` 就跳过，导致拔插后 DP 不再点亮；现在按上表处理，
+> 熄屏/键盘唤醒和拔插重连都正常。
+
 **DP 音频**：DTB 里新增 `dp-sound`（simple-audio-card：cpu = `&spdif`，
 codec = `<&dp 1>` 的 spdif-hifi），并启用 `spdif@ff870000`。内核的 cdn-dp 已经在
 `dp@fec00000` 下注册了 hdmi-codec 设备，所以只需要这张 machine card 即可，
