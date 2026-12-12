@@ -113,6 +113,25 @@ for home in /home/*; do
 done
 info "显示策略：DP 开机 1920x1080，HDMI 保持原行为；DP 音频 card 'dp-sound' 随 DTB 启用"
 
+# ---------------------------------------------------------------- 2d. B站播放
+info "安装「播放B站」桌面图标（mpv + yt-dlp，HEVC 优先硬解 + no-AV1 扩展）"
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq yt-dlp zenity >/dev/null 2>&1 || true
+install -m 0755 "$HERE/bilibili/play-bilibili.sh" /usr/local/bin/
+install -d -m 0755 /usr/local/share/applications
+install -m 0644 "$HERE/bilibili/play-bilibili.desktop" /usr/local/share/applications/
+install -d -m 0755 /usr/local/share/bili-noav1
+install -m 0644 "$HERE/bilibili/noav1/manifest.json" "$HERE/bilibili/noav1/noav1.js" \
+	/usr/local/share/bili-noav1/
+for home in /home/*; do
+	[ -d "$home" ] || continue
+	u=$(basename "$home")
+	id "$u" >/dev/null 2>&1 || continue
+	install -d -m 0755 -o "$u" -g "$u" "$home/Desktop"
+	install -m 0755 -o "$u" -g "$u" "$HERE/bilibili/play-bilibili.desktop" \
+		"$home/Desktop/播放B站.desktop"
+done
+info "「播放B站」已安装：桌面图标 / 应用菜单，双击粘贴链接即可"
+
 # ---------------------------------------------------------------- 3. U-Boot
 [ -b "$EMMC" ] || die "找不到 $EMMC（eMMC 启动设备）"
 

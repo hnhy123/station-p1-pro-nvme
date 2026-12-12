@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Bilibili no AV1",
+  "version": "1.0",
+  "description": "Report AV1 as unsupported so Bilibili serves AVC/HEVC (hardware-decoded on RK3399).",
+  "content_scripts": [
+    {
+      "matches": ["*://*.bilibili.com/*"],
+      "js": ["noav1.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

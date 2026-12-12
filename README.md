@@ -7,7 +7,9 @@
 - **启用板载 WiFi**（AP6356S / BCM43456，SDIO）
 - **HDMI / USB-C DP / 3.5mm 音频**，物理电源键
 - **USB-C DisplayPort alt mode**（开机 1080p，HDMI 不受影响）
-- 附带两个可选小工具：**切换启动盘**、**CPU 性能模式**
+- **视频硬解**：rkvdec / hantro + VA-API（`libva-v4l2-request`），mpv / Chromium / GStreamer
+- **B 站播放**：no-AV1 扩展 + mpv/yt-dlp，HEVC 优先、AVC 兜底
+- 附带可选小工具：**切换启动盘**、**CPU 性能模式**、**一键硬解**、**一键锁定**
 
 测试环境：Armbian community 26.11.0-trunk.137，内核 6.18.64-current-rockchip64，U-Boot 2022.07。
 
@@ -230,6 +232,11 @@ $R rd
 | 文件 | 说明 |
 |---|---|
 | `install.sh` | 一键安装脚本 |
+| `一键硬解.sh` | 视频硬解一键安装（VA-API 驱动 + CMA + mpv/Chromium 配置） |
+| `一键锁定.sh` | 补丁锁定（apt hold + 每次 apt 后自动校验/恢复） |
+| `bilibili/play-bilibili.sh` | B 站播放：mpv + yt-dlp（HEVC 优先硬解） |
+| `bilibili/play-bilibili.desktop` | 「播放B站」桌面/菜单图标 |
+| `bilibili/noav1/` | Chromium no-AV1 扩展（对 B 站隐藏 AV1，让 B 站改推 HEVC） |
 | `files/rk3399-roc-pc-plus-nvme.dtb` | 启用 PCIe(x2)+WiFi 的 DTB |
 | `files/rk3399-roc-pc-plus-nvme.dts` | 对应完整反编译 DTS |
 | `files/rk3399-roc-pc-plus-pcie-wifi.dtsi` | 可直接 include 的 dtsi（推荐上游用） |
@@ -377,7 +384,47 @@ CPU 性能模式是运行时设置，重启后恢复系统默认（`ondemand`）
 
 > 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
 
-## 12. 注意
+## 12. 视频硬解与 B 站播放
+
+RK3399 的 VPU（`rkvdec`：H.264/HEVC/VP9；`hantro`：MPEG-2/VP8）走 V4L2 stateless，用户态通过 **VA-API**（`libva-v4l2-request`）提供给 mpv / Chromium / GStreamer。
+
+### 一键硬解
+
+```bash
+sudo bash 一键硬解.sh
+```
+
+做四件事：
+
+1. 安装 `meson/ninja/libva-dev/libdrm-dev`、GStreamer v4l2codecs 插件、`vainfo`、`ffmpeg`、`yt-dlp`
+2. 编译安装 `libva-v4l2-request`（固定 commit `e912dc4`）
+3. 内核启动参数设 **`cma=280M`**（4K HEVC 需要大块连续内存；重启生效）
+4. 写 mpv / Chromium 配置：`LIBVA_DRIVER_NAME=v4l2_request`、Chromium 的 `--render-node-override=/dev/dri/renderD128`、低成本 HDR 色调映射、B 站 no-AV1 扩展
+
+验证：`vainfo` 应列出 H264/HEVC/VP9/VP8/MPEG2；GStreamer 有 `v4l2slh264dec` 等。
+
+### mpv
+
+- 本地视频：`mpv 文件`（HEVC/H.264 自动硬解）
+- B 站：桌面「播放B站」图标或 `mpv "链接"`，自动 **HEVC 优先、AVC 兜底**
+- 1080p 需要 B 站 cookie：导出到 `~/bilibili-cookies.txt`，脚本会自动带上
+
+### Chromium
+
+- `--render-node-override` 是必须的（RK3399 的 render node 不在 PCI 总线上）
+- `/etc/chromium.d/99-station-p1-vaapi` 会加载 **no-AV1 扩展**：对 B 站隐藏 AV1 支持，B 站就会改推 HEVC
+- HEVC 8bit、H.264（≤ level 4.x）可硬解；**AVC level 5.1**（B 站 1080p 常见）Chromium 会拒绝 → 软解，此时用 mpv
+- AV1 与 MPEG-2 High 没有硬件解码
+
+### 一键锁定
+
+```bash
+sudo bash 一键锁定.sh
+```
+
+`apt-mark hold` 内核/DTB/U-Boot/BSP/firmware，关闭自动更新，并安装 apt 钩子：每次 apt 操作后自动校验/恢复 DTB、extlinux、DP/USB3/音频脚本等关键文件。
+
+## 13. 注意
 
 - 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
 - 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；
