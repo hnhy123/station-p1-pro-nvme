@@ -1,0 +1,53 @@
+Station P1 Pro 最终版（超频版）
+================================
+
+适用：ROC-RK3399-PC Pro / Station P1 Pro，重烧 Armbian 固件后第一次开机。
+
+用法
+----
+  sudo ./install.sh
+
+  # 如需其它 WiFi 监管域（默认 US）：
+  WIFI_REGCOUNTRY=CN sudo ./install.sh
+
+执行完重启：sudo reboot
+
+包含内容
+--------
+1. 超频 DTB：A72 2.0GHz / A53 1.5GHz；PCIe x2；WiFi；Type-C DP；音频；电源键
+2. 开机跑码：关闭 plymouth，显示内核启动日志；CMA=280M
+3. NVMe 启动：自编译 U-Boot 写入 eMMC sector 16384，启动顺序 TF → NVMe → eMMC
+4. Type-C DP：开机 1920x1080；DP 退出后 USB3 自动恢复 5G
+5. 音频：3.5mm 耳机开关；HDMI / DP / 模拟默认输出
+6. WiFi 5G DFS：默认监管域 US
+7. 视频硬解：rkvdec/hantro、VA-API（预编译驱动，无需联网编译）、mpv、Chromium、GStreamer
+8. B 站：no-AV1 扩展 + 桌面「播放B站」（mpv + yt-dlp）
+9. mpv 音量记忆
+10. 桌面工具：「切换启动设备」「CPU 性能模式」
+11. apt 锁定：内核、linux-dtb、linux-u-boot、armbian-bsp、armbian-firmware
+
+重启后验证
+----------
+  cat /sys/devices/system/cpu/cpu4/cpufreq/cpuinfo_max_freq   # 2000000（A72）
+  cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq   # 1500000（A53）
+  grep -o 'cma=[0-9]*M' /proc/cmdline                          # cma=280M
+  vainfo --display drm --device /dev/dri/renderD128 | head
+  switch-boot.sh --status
+
+files/ 说明
+-----------
+  rk3399-roc-pc-plus-nvme-oc2g15.dtb   超频 DTB（安装为 /boot/rk3399-roc-pc-plus-nvme.dtb）
+  rk3399-roc-pc-plus-nvme-oc2g15.dts   对应源码
+  u-boot-nvme-ext.itb                  带 NVMe 支持的 U-Boot
+  v4l2_request_drv_video.so            VA-API 驱动（预编译，免联网编译）
+  spl-emmc-first.bin                   恢复用 SPL（脚本不自动写入）
+  maskrom-loader-rk3399.bin            Maskrom 恢复 loader（脚本不自动写入）
+
+注意
+----
+- 本脚本面向全新烧录系统，不做备份/回滚。
+- 需要 apt 升级时，先解锁对应包：
+    sudo apt-mark unhold linux-image-current-rockchip64 linux-dtb-current-rockchip64 \
+                       linux-u-boot-station-p1-current armbian-bsp-cli-station-p1-current armbian-firmware
+- 插拔 HDMI / Type-C DP 后如需切换默认音频输出：
+    audio-output.sh auto        # 或 hdmi / dp / analog / status

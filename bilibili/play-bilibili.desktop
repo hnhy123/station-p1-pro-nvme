@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=播放B站
-Comment=用 mpv 硬解播放 B 站视频（yt-dlp 自动选 HEVC/AVC）
-Exec=/usr/local/bin/play-bilibili.sh
-Icon=mpv
-Terminal=false
-Categories=AudioVideo;Player;

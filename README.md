@@ -1,432 +1,293 @@
-# Station P1 Pro (ROC-RK3399-PC Pro) — Armbian 功能补丁合集
+# Station P1 Pro（ROC-RK3399-PC Pro）Armbian 最终版
 
-让 Armbian（`station-p1`，RK3399）在 Firefly ROC-RK3399-PC Pro / Station P1 Pro 上：
+面向 **Firefly ROC-RK3399-PC Pro / Station P1 Pro** 的 Armbian 补丁合集。
+重烧固件后只需执行一个 `install.sh`，重启即可得到一套完整可用的系统：
+M.2 NVMe 启动、Type-C DP、音频、WiFi 5G、视频硬解、B 站播放、开机跑码、超频。
 
-- **识别 M.2 NVMe 固态**（PCIe 2.1 **x2** @ 2.5GT/s，按官方规格）
-- **从 M.2 启动**，启动顺序 **TF 卡 → M.2 → eMMC**
-- **启用板载 WiFi**（AP6356S / BCM43456，SDIO）
-- **HDMI / USB-C DP / 3.5mm 音频**，物理电源键
-- **USB-C DisplayPort alt mode**（开机 1080p，HDMI 不受影响）
-- **视频硬解**：rkvdec / hantro + VA-API（`libva-v4l2-request`），mpv / Chromium / GStreamer
-- **B 站播放**：no-AV1 扩展 + mpv/yt-dlp，HEVC 优先、AVC 兜底
-- 附带可选小工具：**切换启动盘**、**CPU 性能模式**、**一键硬解**、**一键锁定**
+仓库里有两个版本，除 CPU 频率外**内容完全相同**：
 
-测试环境：Armbian community 26.11.0-trunk.137，内核 6.18.64-current-rockchip64，U-Boot 2022.07。
+| 目录 | 大核 A72 | 小核 A53 | 说明 |
+|---|---|---|---|
+| `最终封版/` | **2.0GHz @1.25V** | **1.5GHz @1.15V** | 超频版 |
+| `最终封版-不超频/` | 1.8GHz @1.20V | 1.416GHz @1.125V | 默认频率版 |
 
----
+每个目录里都是：
 
-## 1. 根因
+```
+install.sh          # 唯一入口，所有改动都在这一个脚本里
+说明.txt            # 简短使用说明
+files/              # 安装所需的二进制
+  ├── rk3399-roc-pc-plus-nvme*.dtb    # 设备树（超频/默认频率）
+  ├── rk3399-roc-pc-plus-nvme*.dts    # 对应源码
+  ├── u-boot-nvme-ext.itb             # 带 NVMe 支持的自编译 U-Boot
+  ├── v4l2_request_drv_video.so       # 预编译 VA-API 驱动（免联网编译）
+  ├── spl-emmc-first.bin              # 恢复用（脚本不自动写）
+  └── maskrom-loader-rk3399.bin       # Maskrom 恢复用（脚本不自动写）
+```
 
-| 问题 | 原因 |
-|---|---|
-| M.2 不识别 | 主线 `rk3399-roc-pc-plus.dts` 完全没有 PCIe 节点，SoC dtsi 里 `pcie0` 默认 `disabled` |
-| 不能从 M.2 启动 | Armbian 的 U-Boot 只编了 `nvme-blk`，**缺少 `nvme-pci`**；且默认 `boot_targets` 里 eMMC 在 NVMe 之前 |
-| WiFi 不工作 | 主线 DTB 里 `sdio0` 是 `disabled`，SDIO 总线不建，AP6356S 不枚举 |
+## 快速开始
 
-关于链路宽度：Firefly 官方规格为 **PCIe 2.1 x2**；实测把 `num-lanes` 设为 4 时链路也能训练到 x4，但按“稳定优先”采用官方 x2。
-速率固定 **2.5GT/s（Gen1）**：RK3399 datasheet 上限就是 2.5GT/s，主线也有 commit 禁止尝试 5GT/s。
-
----
-
-## 2. 一键安装
-
-把整个目录拷到设备（例如 `/root/station-p1-pro-nvme`），然后：
+前提：已重烧 Armbian `station-p1`（6.18 内核）固件，第一次开机完成，能联网。
 
 ```bash
+cd 最终封版            # 或 最终封版-不超频
 sudo ./install.sh
+sudo reboot
 ```
 
-脚本会做：
-
-1. 安装 `rk3399-roc-pc-plus-nvme.dtb` 到 `/boot/`（稳定路径）和 `/boot/dtb/rockchip/`；
-2. 修改 `/boot/extlinux/extlinux.conf` 的 `fdt` 指向该 DTB；
-3. 备份并写入带 NVMe 支持的 U-Boot 到 eMMC（sector 16384 / 8MiB）；
-4. 通过 `fw_setenv` 设置 `boot_targets="mmc1 nvme0 mmc0 usb0 pxe dhcp sf0"`、`bootdelay=3`；
-5. 如果发现两块盘 root UUID 相同（同一镜像克隆），自动给当前系统分配新 UUID 并更新 fstab/extlinux；
-6. 安装音频修复（耳机 DAPM 开关 + 默认输出选择）和 USB-C DP 服务（开机 1080p）。
-
-CPU 性能模式和切换启动盘是 `switch-boot/` 里的独立小工具，见第 11、12 节。
-
-可选：
+WiFi 监管域默认 `US`，需要其它区域时：
 
 ```bash
-sudo ./install.sh --with-spl
+WIFI_REGCOUNTRY=CN sudo ./install.sh
 ```
 
-额外把 SPL（U-Boot 第一阶段）写成 **eMMC 优先于 SPI**。只有在 SPI flash 里残留了可启动的旧 U-Boot（会抢占启动）时才需要；一般不用。
+脚本面向全新系统，**不做任何备份/回滚**；重复执行是幂等的，只会重写同样的内容。
 
-完成后重启。
+---
 
-### 一个脚本修哪些问题？
+# 一、修复的 Bug
 
-| 问题 | install.sh 是否修复 |
+## 1. 启动与存储
+
+### 1.1 M.2 NVMe 不识别 / 不稳定
+- **现象**：插上 M.2 NVMe 无设备节点，或高负载下掉盘。
+- **原因**：RK3399 该板型 PCIe x4 走线在主线上链路训练不稳定。
+- **修复**：DTB 改用官方 x2 配置（`max-link-speed = <1>`，2.5GT/s），稳定识别。
+
+### 1.2 无法从 NVMe 启动
+- **现象**：系统只能从 eMMC / TF 启动。
+- **原因**：原厂 U-Boot 不支持 NVMe，且启动顺序不含 `nvme0`。
+- **修复**：自编译 U-Boot 2022.07，启用 NVMe、打启动顺序补丁，生成外部数据 FIT，
+  写入 eMMC sector 16384；`boot_targets = mmc1 nvme0 mmc0 ...`（TF → NVMe → eMMC）。
+
+### 1.3 克隆镜像后 root UUID 重复
+- **现象**：eMMC / NVMe / TF 上存在相同 UUID，启动挂载错盘。
+- **修复**：`install.sh` 检测重复 UUID，自动生成新 UUID，更新 `/etc/fstab` 与 extlinux。
+
+### 1.4 SPI U-Boot 环境与内置启动顺序冲突
+- **修复**：`uboot_env.py` 按 RK3399 SPI env 格式（CRC32 + 0x3F8000）写入
+  `boot_targets` / `bootdelay`；环境损坏时用内置默认值重建。
+
+## 2. Type-C DP / 显示
+
+### 2.1 Type-C 插 DP 完全不亮
+- **原因**：DT 缺 `typec-extcon` 桥，`cdn-dp` 没有接入 Type-C 的 connector graph；
+  fusb302 内置，altmode 设备可能在 udev/驱动就绪前创建。
+- **修复**：补 `typec-extcon` + `cdn-dp` 节点；`station-p1-dp.service` 在 multi-user
+  阶段重绑 fusb302，让 displayport altmode 正常绑定。
+
+### 2.2 部分 USB-C→DP 适配器开机卡死
+- **原因**：内核启动阶段进入 DP altmode，`cdn-dp` 链路训练卡住。
+- **修复**：内核阶段 `blacklist typec_displayport`，开机后再 `modprobe` 并重绑。
+
+### 2.3 DP 3200x2000 断链
+- **修复**：DP 连接时固定 `1920x1080`；HDMI 行为完全不变。
+
+### 2.4 熄屏 / DPMS 后整机卡死
+- **原因**：屏幕 blanked 时调用 xrandr 会让 X / cdn-dp 死锁；DPMS 关 DP 还会拆掉
+  altmode，唤醒无法重新训练。
+- **修复**：不用 DPMS 关 DP，改用 X 屏保；`dp-mode-guard` 稳态只读 sysfs，
+  仅在 DP 状态变化时 `xset s reset` 后做一次 mode-set。
+
+### 2.5 TCPM 停在 SRC_ATTACH_WAIT，DP 无反应
+- **原因**：VBUS 被 PHY/regulator 抢管，TCPM 看不到 vSafe0V。
+- **修复**：VBUS 归 TCPM；`u2phy0` otg-port 去掉 vbus `phy-supply`，
+  相关 regulator 不再 always-on。
+
+### 2.6 DP 拔掉后 USB3 设备掉到 USB2
+- **原因**：Type-C USB3 lane 与 DP altmode 共用 tcphy0，DP 退出后 PHY 未复位。
+- **修复**：extcon uevent 触发 `station-p1-usb3-refresh.service`，仅在 DP 1→0 时
+  重绑 `fe800000.usb`（dwc3），下次插入恢复 5000M。
+
+### 2.7 Type-C 口要当 USB3 host 用
+- **修复**：dwc3 固定 `dr_mode = "host"`，保留 extcon 给 DP 使用；不做动态角色切换。
+
+## 3. 音频 / 电源键
+
+### 3.1 3.5mm 耳机无声
+- **原因**：耳机插入检测 GPIO 在主线下不可靠，DAPM `Headphones` 开关保持关闭。
+- **修复**：`station-p1-audio.service` 开机强制 `Headphones on` 并设置输出音量。
+
+### 3.2 Type-C DP 没声音
+- **原因**：缺 `dp-sound`（spdif + `cdn_dp` DAI 1）；i2s0 占用 PL330 DMA 线程。
+- **修复**：DTB 启用 `dp-sound`，禁用 i2s0，DP 音频随 DP 输出。
+
+### 3.3 默认输出不跟随 HDMI / DP
+- **修复**：`station-p1-sink.py` 按 **HDMI → DP → 模拟** 选择默认 sink，登录时自动执行；
+  热插拔后手动 `audio-output.sh auto`（udev 自动切换方案实测有副作用，已回滚）。
+
+### 3.4 电源键无反应
+- **修复**：DTB 增加 `gpio-keys` `KEY_POWER` 节点，交给 logind 弹关机对话框。
+
+## 4. WiFi
+
+### 4.1 5GHz 低信道（36–48）搜不到
+- **原因**：这些是 DFS 信道，默认监管域下 brcmfmac 不扫描。
+- **修复**：`wifi-regdom.service` + `/etc/default/wifi-regdom`，默认 `US`，开机 `iw reg set`。
+
+## 5. 视频硬解 / B 站
+
+### 5.1 mpv / Chromium 不能硬解
+- **原因**：rkvdec（H.264/HEVC/VP9）与 hantro（MPEG-2/VP8）只有内核 V4L2 stateless
+  接口，缺用户态后端。
+- **修复**：编译 `libva-v4l2-request`（thor2002ro 分支，commit `e912dc4`）作为 VA-API
+  驱动；GStreamer 使用 `v4l2codecs`。驱动已预编译进 `files/`，安装时无需联网编译。
+
+### 5.2 Chromium 仍然软解
+- **原因**：RK3399 的 render node 不在 PCI 总线上，Chromium 找不到。
+- **修复**：`--render-node-override=/dev/dri/renderD128` +
+  `--enable-features=AcceleratedVideoDecodeLinuxGL`（写在 `/etc/chromium.d/`，apt 升级不覆盖）。
+
+### 5.3 4K60 HDR 卡顿
+- **原因**：CMA 128M 不够 4K；默认 HDR 色调映射太吃 GPU。
+- **修复**：CMA 调到 **280M**；mpv 使用 `tone-mapping=clip`、`hdr-compute-peak=no`、
+  bilinear 缩放等低开销选项。
+
+### 5.4 B 站卡顿
+- **原因**：B 站优先发 AV1，RK3399 没有 AV1 硬解，只能 dav1d 软解。
+- **修复**：`bili-noav1` 扩展只把 AV1 报告为不支持，B 站改发 HEVC，Chromium 硬解。
+  注意：**不能连 AVC 一起隐藏**，否则 B 站提示“不支持 HTML5”。
+
+### 5.5 AVC level 5.1 仍被 Chromium 拒绝
+- **说明**：`avc1.640033` 这类 profile/level 组合 Chromium VA-API 不接受；
+  普通 level 4.1/5.1 的 H.264 正常硬解。选 HEVC 可绕开。
+
+### 5.6 MPEG-2 High profile 无硬解
+- **说明**：hantro 只支持 MPEG-2 Simple/Main，High profile 只能软解，属硬件限制。
+
+### 5.7 Firefox 硬解
+- **说明**：实测 Firefox 无法使用该 VA-API 驱动（libva 符号/库不匹配，从不打开
+  `/dev/video*`），已放弃；浏览器硬解请用 Chromium。
+
+## 6. 开机跑码
+
+### 6.1 开机只看到 plymouth 动画
+- **修复**：extlinux `append` 去掉 `splash`、`plymouth.ignore-serial-consoles`，
+  加 `plymouth.enable=0`，内核日志直接输出到串口/屏幕。
+
+## 7. CPU 超频（仅超频版）
+
+- 通过 DTB OPP 增加：
+  - A72 `2.0GHz @ 1.25V`
+  - A53 `1.5GHz @ 1.15V`
+- 小核 1.6GHz 会报 `-EBUSY`（PLL 限制），最终定在 1.5GHz。
+- 6 核 `stress-ng` 120 秒通过，峰值 83.3°C，无降频、无报错。
+- 不超频版保留原厂 OPP（1.8GHz / 1.416GHz），其余功能完全一致。
+
+---
+
+# 二、改动清单
+
+## 2.1 设备树（DTB/DTS）
+- PCIe：x2 @ 2.5GT/s
+- WiFi：SDIO（AP6256/AP6356S）
+- 电源键：`gpio-keys` `KEY_POWER`
+- Type-C：`typec-extcon` 桥、`cdn-dp`、fusb302
+- 音频：`dp-sound`（spdif + `cdn_dp` DAI 1）、es8388、禁用 i2s0
+- USB：dwc3 `dr_mode = "host"`
+- OPP：超频版额外 2.0GHz / 1.5GHz 两档
+
+## 2.2 U-Boot / 启动
+- U-Boot 2022.07 自编译：NVMe、启动顺序补丁、外部数据 FIT
+- 写入 eMMC sector 16384；`/boot/u-boot-nvme-ext.itb` 留档
+- `boot_targets = mmc1 nvme0 mmc0 usb0 pxe dhcp sf0`
+- extlinux：`fdt` 指向自定义 DTB、`plymouth.enable=0`、`cma=280M`
+
+## 2.3 系统脚本与服务
+
+| 路径 | 作用 |
 |---|---|
-| M.2 / NVMe 不识别 | ✅ 装启用 PCIe 的 DTB |
-| 不能从 M.2 启动 / 启动顺序 | ✅ 写 NVMe U-Boot + 设置 TF→NVMe→eMMC |
-| WiFi 不工作（无 wlan0） | ✅ DTB 启用 sdio0 + vcc_wifi |
-| 5G WiFi 搜不到（ch36-48） | ⚠️ 需要参数：`WIFI_REGCOUNTRY=US sudo -E ./install.sh`（或把路由器 5G 改到 149-165 后保持 CN） |
-| 3.5mm 耳机没声音 | ✅ 耳机 DAPM 开关服务 |
-| HDMI / USB-C DP 没声音 | ✅ DTB 声卡 + 默认输出自动选择 |
-| 物理电源键无效 | ✅ DTB gpio-keys |
-| USB-C DP 不显示 | ✅ DTB + 开机 DP 服务（固定 1080p） |
+| `/usr/local/bin/station-p1-audio-fix.sh` | 强制 3.5mm Headphones 开关与音量 |
+| `/usr/local/bin/station-p1-sink.py` | HDMI → DP → 模拟 默认输出选择 |
+| `/usr/local/bin/audio-output.sh` | 手动切换输出（auto/hdmi/dp/analog/status） |
+| `/usr/local/bin/station-p1-dp-fix.sh` | 开机重绑 fusb302，绑定 DP altmode |
+| `/usr/local/bin/station-p1-dp-mode-guard.sh` | DP 固定 1080p，避免 xrandr 死锁 |
+| `/usr/local/bin/station-p1-usb3-refresh.sh` | DP 退出后重绑 dwc3，恢复 USB3 5G |
+| `/usr/local/bin/play-bilibili.sh` | mpv + yt-dlp 播放 B 站（HEVC 优先） |
+| `/usr/local/bin/switch-boot.sh` | 切换启动盘（读写 SPI U-Boot env） |
+| `/usr/local/bin/cpu_perf.sh` | 六核切 performance |
+| `/usr/local/lib/switch-boot/uboot_env.py` | SPI U-Boot 环境读写 |
+| `/usr/local/share/switch-boot/default-env.txt` | U-Boot 默认环境 |
+| `/etc/systemd/system/station-p1-audio.service` | 音频修复 |
+| `/etc/systemd/system/station-p1-dp.service` | 开机 DP altmode |
+| `/etc/systemd/system/station-p1-layout.service` | DP 1080p guard |
+| `/etc/systemd/system/station-p1-usb3-refresh.service` | DP 退出后 USB3 恢复 |
+| `/etc/systemd/system/wifi-regdom.service` | WiFi 监管域 |
+| `/etc/udev/rules.d/99-station-p1-usb3-refresh.rules` | extcon uevent 触发 USB3 恢复 |
+| `/etc/modprobe.d/blacklist-typec-dp.conf` | 开机阶段不加载 typec_displayport |
 
-> **只给当前运行的系统盘打补丁。**
-> 如果 eMMC 和 M.2 都刷了 Armbian，请分别在两个系统里各跑一次 `install.sh`。
-> 只修一个盘时要注意：启动顺序是 TF→NVMe→eMMC，一旦 M.2 上有未打补丁的系统，
-> U-Boot 会优先从 M.2 启动，而它的 DTB 仍禁用 PCIe，内核会找不到 NVMe root。
+## 2.4 配置 / 用户环境
+- `/etc/environment`、`/etc/profile.d/99-libva-v4l2-request.sh`：
+  `LIBVA_DRIVER_NAME=v4l2_request`
+- `/etc/chromium.d/99-station-p1-vaapi`：render node、VA-API、no-AV1 扩展
+- `/etc/default/wifi-regdom`：`WIFI_REGDOM=US`
+- `~/.config/environment.d/90-libva.conf`
+- `~/.config/mpv/mpv.conf`：`hwdec=auto-safe`、低成本 HDR、`ytdl-format`
+- `~/.config/mpv/scripts/volume-memory.lua`：**mpv 音量记忆**
+- `~/.config/autostart/station-p1-sink.desktop`：登录自动选默认输出
+- `/usr/local/share/bili-noav1/`：no-AV1 扩展（`manifest.json` + `noav1.js`）
+- apt 锁定：`linux-image-current-rockchip64`、`linux-dtb-current-rockchip64`、
+  `linux-u-boot-station-p1-current`、`armbian-bsp-cli-station-p1-current`、`armbian-firmware`
 
----
+## 2.5 桌面
+- 「播放B站」：桌面图标 + 应用菜单
+- 「切换启动设备」：桌面图标 + 应用菜单（polkit 免密）
+- 「CPU 性能模式」：桌面图标 + 应用菜单（polkit 免密）
 
-## 3. 手动安装
-
-```bash
-# 1) DTB
-install -m644 files/rk3399-roc-pc-plus-nvme.dtb /boot/rk3399-roc-pc-plus-nvme.dtb
-install -m644 files/rk3399-roc-pc-plus-nvme.dtb /boot/dtb/rockchip/
-sed -i 's|^  fdt .*|  fdt /boot/rk3399-roc-pc-plus-nvme.dtb|' /boot/extlinux/extlinux.conf
-
-# 2) NVMe U-Boot 到 eMMC（8MiB 处）
-dd if=files/u-boot-nvme-ext.itb of=/dev/mmcblk1 bs=512 seek=16384 conv=fsync
-
-# 3) U-Boot 环境（SPI NOR 0x3F8000）
-printf '/dev/mtd0 0x3F8000 0x8000 0x1000\n' > /etc/fw_env.config
-fw_setenv boot_targets "mmc1 nvme0 mmc0 usb0 pxe dhcp sf0"
-fw_setenv bootdelay 3
-```
-
----
-
-## 4. U-Boot 源码与编译
-
-**方式一（推荐，一条命令）**：源码包已经打好补丁，直接用脚本编译并重打包 FIT：
-
-```bash
-cd files
-./build-uboot.sh          # 产物: files/u-boot-nvme-ext-new.itb
-```
-
-脚本会解压 `uboot-2022.07-station-p1-src.tar.xz`、编译 `u-boot-nodtb.bin`，
-再从现有 `u-boot-nvme-ext.itb` 里提取 BL31 段和 `u-boot.dtb`，用 `mkimage -E` 重新打包。
-依赖：`gcc-aarch64-linux-gnu`、`make`、`bison`、`flex`、`dtc`、`u-boot-tools`。
-
-**方式二（从上游源码手动来）**：补丁与配置片段在 `files/`：
-
-- `uboot-0001-rk3399-station-p1-boot-order.patch`：把 RK3399 默认启动顺序改成 TF → NVMe → eMMC
-- `uboot-nvme.config`：需要打开的配置
-- `uboot-2022.07-station-p1-src.tar.xz`：U-Boot 2022.07 完整源码（已应用上述补丁，无 .git）
-
-```bash
-git clone --depth 1 --branch v2022.07 https://github.com/u-boot/u-boot.git
-cd u-boot
-patch -p1 < .../uboot-0001-rk3399-station-p1-boot-order.patch
-make roc-pc-rk3399_defconfig
-cat .../uboot-nvme.config >> .config
-make olddefconfig
-make CROSS_COMPILE=aarch64-linux-gnu- u-boot-nodtb.bin -j8
-```
-
-然后用原厂 FIT 里的 BL31 段 + `files/uboot-nvme.its` 重新打包（**必须带 `-E` 使用外部数据**，
-否则 SPL 会报 `Could not get FIT buffer ... check CONFIG_SYS_SPL_MALLOC_SIZE`）：
-
-```bash
-mkimage -E -f uboot-nvme.its u-boot-nvme-ext.itb
-```
+## 2.6 安装脚本
+- 两个版本各自只有一个 `install.sh`，不再有零散脚本
+- 无备份、无回滚、无 apt 恢复钩子（全新烧录场景）
+- 重复执行幂等
 
 ---
 
-## 5. 实测结果
-
-PCIe（内核）：
-
-```
-LnkCap: Speed 2.5GT/s, Width x2
-LnkSta: Speed 2.5GT/s, Width x2
-01:00.0 Non-Volatile memory controller: Kingston KC3000/FURY Renegade (2646:5013)
-```
-
-启动：
-
-```
-Scanning nvme 0:1...
-Found /boot/extlinux/extlinux.conf
-Retrieving file: /boot/uInitrd
-Retrieving file: /boot/Image
-Retrieving file: /boot/rk3399-roc-pc-plus-nvme.dtb
-EXT4-fs (nvme0n1p1): mounted filesystem ... r/w
-```
-
-顺序读写（O_DIRECT，dd）：
-
-| 项目 | 速度 |
-|---|---|
-| 顺序读 2GiB (bs=1M) | ~347 MB/s |
-| 顺序读 2GiB (bs=4M) | ~415 MB/s |
-| 顺序写 1GiB (bs=1M) | ~302 MB/s |
-| 回读 1GiB | ~351 MB/s |
-| 4 路并发读（各 512MiB） | 合计 ~460 MB/s |
-
-PCIe 2.1 x2 理论带宽 **500 MB/s**，4 路并发合计 460 MB/s ≈ 92%，链路已经跑满；
-单线程 347 MB/s 主要是 RK3399 上 dd/CPU 的限制。想要更高只能上 x4（理论上限 1 GB/s），
-但官方规格是 x2，本补丁按官方配置。
-
-WiFi：
-
-```
-mmc2: new UHS-I speed SDR104 SDIO card at address 0001
-brcmfmac: Firmware: BCM4345/9 wl0: ...
-wlan0
-```
-
-### 5G WiFi 搜不到（DFS 信道）
-
-如果 5G AP 在 **ch36–48（5150–5250MHz）**，而监管域是 `CN`，cfg80211 会把这些信道标为
-**DFS**，brcmfmac 固件默认不扫描 DFS 信道，所以扫描列表里只有 2.4G 和 ch149+ 的 5G。
-
-两种解法：
-
-1. 路由器 5G 信道改到 **149–165**（CN 下非 DFS）；
-2. 或让板子使用 US 监管域（5170–5250 非 DFS）：
+# 三、重启后验证
 
 ```bash
-WIFI_REGCOUNTRY=US sudo -E ./install.sh   # 安装并开机自动生效
-# 或者手动：
-iw reg set US
+# CPU 频率
+cat /sys/devices/system/cpu/cpu4/cpufreq/cpuinfo_max_freq   # 超频版 2000000，默认版 1800000
+cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq   # 超频版 1500000，默认版 1416000
+
+# CMA
+grep -o 'cma=[0-9]*M' /proc/cmdline                          # cma=280M
+
+# 硬解
+vainfo --display drm --device /dev/dri/renderD128 | head
+gst-inspect-1.0 v4l2slh264dec >/dev/null && echo OK
+
+# 服务
+systemctl is-enabled station-p1-audio station-p1-dp station-p1-layout \
+                      station-p1-usb3-refresh wifi-regdom
+
+# 启动盘
+switch-boot.sh --status
+
+# 默认音频输出
+audio-output.sh status
 ```
 
-（`WIFI_REGCOUNTRY` 安装的是 `/etc/systemd/system/wifi-regdom.service`，
-可通过 `/etc/default/wifi-regdom` 修改。）
+# 四、已知限制（未修 / 修不了）
 
----
+- **一线通（Type-C 同时供电+DP）屏幕偏暗**：PDO 电压/电流限制，属硬件行为；
+  用 USB-A 口供电或显示器原装电源可满亮度。
+- **AV1 无硬解**：RK3399 VPU 不支持，只能软解；已让 B 站改发 HEVC。
+- **MPEG-2 High profile 无硬解**：hantro 只支持 Simple/Main。
+- **Firefox 不能使用该 VA-API 驱动**：实测失败，浏览器硬解请用 Chromium。
+- **B 站 `avc1.640033` 被 Chromium VA-API 拒绝**：选 HEVC 即可。
+- **红外遥控未适配**：`gpio-ir-recv` 存在，但键位映射与 Firefly 遥控不匹配。
+- **4K60 HDR 非完美**：已大幅改善，极端场景仍有少量掉帧。
+- **HDMI / DP 热插拔后默认输出需手动切**：`audio-output.sh auto`。
 
-## 6. SPI Flash
+# 五、维护
 
-板载 SPI NOR 为 **Winbond w25q128，16 MiB**（Linux 下 `/dev/mtd0`，U-Boot 识别为 `w25q128`）：
-
-- U-Boot 环境保存在 SPI `0x3F8000`（32KiB 大小），`/etc/fw_env.config` 即指向这里；
-- 本补丁不把 U-Boot 放在 SPI，NVMe U-Boot 写在 eMMC；
-- 如果 SPI 里曾经写过 FIT，可在 U-Boot 控制台执行 `sf probe; sf erase 0x60000 0x200000` 清掉。
-
----
-
-## 7. Maskrom 恢复
-
-板子起不来时：
-
-1. 断电 → 按住板上 RECOVERY → 插 USB-C 到电脑/上电 → 松开；
-2. 电脑上（已装 rkdeveloptool）：
+需要 apt 升级时，先解锁对应包：
 
 ```bash
-R=rkdeveloptool
-$R ld
-$R db files/maskrom-loader-rk3399.bin
-$R wl 16384 /path/to/armbian-u-boot.itb   # 恢复原版 U-Boot
-$R rd
+sudo apt-mark unhold linux-image-current-rockchip64 linux-dtb-current-rockchip64 \
+                   linux-u-boot-station-p1-current \
+                   armbian-bsp-cli-station-p1-current armbian-firmware
 ```
 
-`files/maskrom-loader-rk3399.bin` 是从 Firefly 官方 Android10 固件（RKFW）里解出的 RK3399 miniloader。
+升级后如果启动配置被改动，重新执行对应版本的 `install.sh` 即可恢复。
 
----
-
-## 8. 文件清单
-
-| 文件 | 说明 |
-|---|---|
-| `install.sh` | 一键安装脚本 |
-| `一键硬解.sh` | 视频硬解一键安装（VA-API 驱动 + CMA + mpv/Chromium 配置） |
-| `一键锁定.sh` | 补丁锁定（apt hold + 每次 apt 后自动校验/恢复） |
-| `bilibili/play-bilibili.sh` | B 站播放：mpv + yt-dlp（HEVC 优先硬解） |
-| `bilibili/play-bilibili.desktop` | 「播放B站」桌面/菜单图标 |
-| `bilibili/noav1/` | Chromium no-AV1 扩展（对 B 站隐藏 AV1，让 B 站改推 HEVC） |
-| `files/rk3399-roc-pc-plus-nvme.dtb` | 启用 PCIe(x2)+WiFi 的 DTB |
-| `files/rk3399-roc-pc-plus-nvme.dts` | 对应完整反编译 DTS |
-| `files/rk3399-roc-pc-plus-pcie-wifi.dtsi` | 可直接 include 的 dtsi（推荐上游用） |
-| `files/u-boot-nvme-ext.itb` | 带 NVMe 支持的 U-Boot FIT（外部数据） |
-| `files/uboot-nvme.its` | FIT 打包描述 |
-| `files/uboot-nvme.config` | U-Boot 配置片段 |
-| `files/uboot-0001-rk3399-station-p1-boot-order.patch` | 默认启动顺序补丁 |
-| `files/spl-emmc-first.bin` | 可选：eMMC 优先的 SPL |
-| `files/maskrom-loader-rk3399.bin` | Maskrom 恢复用 loader |
-| `files/uboot-2022.07-station-p1-src.tar.xz` | U-Boot 2022.07 完整源码（已打补丁，15MB） |
-| `files/build-uboot.sh` | 一键编译源码并重打包 FIT 的脚本 |
-| `files/wifi-regdom.service` | 可选：开机设置 WiFi 监管域（解决 5G DFS 信道扫不到） |
-
----
-
-## 9. Type-C DisplayPort（DP 1.2 alt mode + DP 音频）
-
-主线 rk3399 DTB 里 `dp@fec00000` 默认 disabled，且 RK3399 的 Type-C DP 需要
-`typec-extcon` 桥接（Armbian 内核已带 `typec-extcon.ko` / `typec_displayport.ko`）。
-
-新 DTB 补了：`typec-extcon` 桥、`cdn-dp` enable + extcon + `tcphy0_dp`、fusb0
-connector（PDO / mode-switch / orientation-switch / altmode / 3 个 port graph）、
-`tcphy0`/`u2phy0`/`dwc3` 的 extcon 和 `dr_mode=otg`。
-
-**显示**：DP 开机默认 1920×1080（显示器首选的 3200×2000@60 会让 RK3399 这条
-DP 链路训练失败/花屏），HDMI 完全不受影响、保持原行为。`typec_displayport`
-开机阶段不加载（blacklist），`station-p1-dp.service` 在 multi-user 阶段加载并
-在需要时重绑 fusb302（`7-0022`）一次；`station-p1-layout.service` 里的
-`station-p1-dp-mode-guard.sh` 只做一件事：DP 接上后把 DP-1 设成 1920×1080，
-不碰 HDMI、不改布局。桌面图标 **「启用 USB-C DP」** 可手动强制点亮。
-如果 DP 点亮过程中整机卡死：断电（12V）重启，系统本身不受影响。
-
-> **电源管理 / 熄屏 / 拔插（重要，2026-12-10 根因修复）**
->
-> 1. **VBUS 必须由 TCPM 独占控制**。原 vendor DTB 有两个问题：
->    - `vcc_vbus_typec1` 带 `regulator-always-on`
->    - `u2phy0` 的 `otg-port` 把 `vcc_vbus_typec1` 当 `phy-supply`
->
->    只要其中一个在，Type-C 5V 就会在 TCPM 协商前被拉高，TCPM 永远等不到
->    vSafe0V，状态机停在 `SRC_ATTACH_WAIT`：没有 partner、没有 DP，拔插也救不回。
->    DTB 已去掉这两处（`regulator-always-on` 和 otg-port 的 `phy-supply`），
->    现在 VBUS 由 fusb302/TCPM 在 attach 时打开、detach 时关闭，拔插稳定。
->
-> 2. **稳态下不能反复调 xrandr**。设模式的 X 请求会让屏幕退出黑屏（黑了 4 秒
->    又亮）；更严重的是在屏保黑屏/DPMS-off 状态下调用 xrandr 会让 X/cdn-dp
->    死锁、整机卡死。`station-p1-dp-mode-guard.sh` 现在只在 sysfs 状态
->    （`status/dpms/enabled`）变化时动作一次：先 `xset s reset` 解除屏保，
->    再设 1920×1080；平时只读 sysfs，不碰 X。
->
-> 3. 熄屏用 **X screen saver 软件黑屏**（600 秒），并常驻 `xset -dpms`；
->    画面全黑但 DP 链路保持，键盘/鼠标一动立即恢复。代价是显示器背光不关。
->
-> 已验证：开机（线插着或后插）、拔插重连、15 秒熄屏→键盘唤醒、DP 音频均正常。
-
-**DP 音频**：DTB 里新增 `dp-sound`（simple-audio-card：cpu = `&spdif`，
-codec = `<&dp 1>` 的 spdif-hifi），并启用 `spdif@ff870000`。内核的 cdn-dp 已经在
-`dp@fec00000` 下注册了 hdmi-codec 设备，所以只需要这张 machine card 即可，
-`aplay -l` 会多出 `card X: dpsound [dp-sound]`。
-
-注意：RK3399 的 `dmac_bus` 只有 **6 个物理 DMA 线程**，而每个启用的 I2S 控制器
-在 probe 时就会占用 tx+rx 两个。原来 i2s0（本板未使用）+ i2s1（3.5mm）+ i2s2（HDMI）
-正好占满 6 个，再加 spdif 就会导致 i2s2 的 rx 拿不到通道、`hdmi-sound` 直接
-probe 失败（`ASoC: can't create pcm ... :-22`）。所以 DTB 里把未使用的
-`i2s@ff880000` 改为 `disabled`，把线程让给 HDMI + DP + 3.5mm。
-
-**USB-C 数据口（U 盘）**：Type-C 上的 dwc3（`fe800000.usb`）在 DTB 里固定为
-`dr_mode = "host"`，保留 USB2 + USB3（tcphy0 usb3）两条通路，不再做 OTG 动态
-角色切换。原因是这块板的内核里 extcon 通知会触发但不会真正把 dwc3 切到 host，
-而用 unbind/bind 强行切换会破坏 extcon 通知链（出现 `0x00` 回调 trace）。固定
-host 后 U 盘热插拔走原生 xHCI，稳定可用。
-
-DP altmode 和 USB3 共用 tcphy0 的 lane：一次 DP 会话结束后 USB3 PHY 可能不会
-自动恢复，U 盘会降速到 480M（USB2）。`99-station-p1-usb3-refresh.rules` 在
-extcon 的 `change` uevent 时触发一次性服务 `station-p1-usb3-refresh.service`，
-脚本只在 DP `1→0` 时重绑一次 dwc3（不轮询），让下一次插入的 U 盘恢复
-USB3（5000M）。
-
-代价：这个 Type-C 口固定为 host（不再支持 USB gadget/device 模式）。
-
-## 10. 音频（HDMI / USB-C DP / 3.5mm）与电源键
-
-已合并进 `install.sh`：
-
-- **3.5mm 没声音**：主线下耳机检测不可靠，`Headphones` DAPM 开关默认关闭。
-  `station-p1-audio.service` 开机把该开关强制打开，并拉满输出音量。
-- **HDMI / DP 没声音**：桌面默认输出原本是 3.5mm。每个用户登录时由
-  `station-p1-sink.py` 自动选择：HDMI 接着 → HDMI，否则 DP 接着 → DP，
-  否则 → 3.5mm（与显示策略一致：两个都插时 HDMI 优先）。
-- **电源键无效**：DTB 里原本没有 `gpio-keys` 节点。新 DTB 增加了
-  `GPIO0_A5` 低电平有效的 `KEY_POWER`，按电源键由 systemd-logind 处理（默认关机）。
-
-手动切换输出：
-
-```bash
-audio-output.sh hdmi      # 默认输出切到 HDMI
-audio-output.sh dp        # 默认输出切到 USB-C DP
-audio-output.sh analog    # 默认输出切到 3.5mm
-audio-output.sh status    # 列出所有 sink
-```
-
-文件：
-
-| 文件 | 说明 |
-|---|---|
-| `audio-power/station-p1-audio-fix.sh` | 强制打开耳机开关、拉满音量 |
-| `audio-power/station-p1-audio.service` | 开机执行上面的脚本 |
-| `audio-power/station-p1-sink.py` | 选择 PipeWire 默认 sink（HDMI/DP/模拟） |
-| `audio-power/station-p1-sink.desktop` | 用户登录自动执行 |
-| `audio-power/audio-output.sh` | 手动切换输出 |
-
-## 11. 桌面工具：切换启动设备 / CPU 性能模式
-
-`switch-boot/` 里两个小工具共用一个安装脚本，带菜单和桌面图标：
-
-```bash
-cd switch-boot
-sudo bash install.sh          # 装两个工具到 /usr/local/bin + 应用菜单 + 桌面图标
-
-sudo switch-boot.sh           # 菜单：1 M.2 / 2 TF / 3 eMMC / 4 默认 / q 退出
-switch-boot.sh --status       # 看当前启动顺序
-sudo switch-boot.sh --set nvme0|mmc1|mmc0|default [--no-reboot]
-
-sudo cpu_perf.sh              # 六个核心 cpufreq governor -> performance
-```
-
-切换启动盘后 3 秒自动重启。原理是改 SPI 里的 U-Boot 环境变量 `boot_targets`；
-如果 SPI env 是坏 CRC，会用 `default-env.txt` 重建，不依赖 `fw_setenv`。
-
-CPU 性能模式是运行时设置，重启后恢复系统默认（`ondemand`）；只写
-`scaling_governor`，不改频率上下限。桌面图标通过 polkit 免密运行（只对
-`switch-boot.sh` 和 `cpu_perf.sh` 两个脚本）。
-
-文件：
-
-| 文件 | 说明 |
-|---|---|
-| `switch-boot/switch-boot.sh` | 启动盘主程序（菜单 + `--set/--status`） |
-| `switch-boot/uboot_env.py` | 直接读写 SPI 里的 U-Boot env（含 CRC 校验/重建） |
-| `switch-boot/default-env.txt` | U-Boot 默认环境（env 损坏时用来重建） |
-| `switch-boot/switch-boot.desktop` | 「切换启动设备」桌面/菜单图标 |
-| `switch-boot/cpu_perf.sh` | CPU 调频策略 → performance |
-| `switch-boot/cpu-perf.desktop` | 「CPU 性能模式」桌面/菜单图标 |
-| `switch-boot/49-switch-boot.rules` / `49-cpu-perf.rules` | polkit 免密规则 |
-| `switch-boot/install.sh` | 两个工具的安装/卸载脚本 |
-
-> 想从 eMMC 系统切回 M.2，eMMC 系统里也要装一份这个工具（两边各跑一次 `switch-boot/install.sh`）。
-
-## 12. 视频硬解与 B 站播放
-
-RK3399 的 VPU（`rkvdec`：H.264/HEVC/VP9；`hantro`：MPEG-2/VP8）走 V4L2 stateless，用户态通过 **VA-API**（`libva-v4l2-request`）提供给 mpv / Chromium / GStreamer。
-
-### 一键硬解
-
-```bash
-sudo bash 一键硬解.sh
-```
-
-做四件事：
-
-1. 安装 `meson/ninja/libva-dev/libdrm-dev`、GStreamer v4l2codecs 插件、`vainfo`、`ffmpeg`、`yt-dlp`
-2. 编译安装 `libva-v4l2-request`（固定 commit `e912dc4`）
-3. 内核启动参数设 **`cma=280M`**（4K HEVC 需要大块连续内存；重启生效）
-4. 写 mpv / Chromium 配置：`LIBVA_DRIVER_NAME=v4l2_request`、Chromium 的 `--render-node-override=/dev/dri/renderD128`、低成本 HDR 色调映射、B 站 no-AV1 扩展
-
-验证：`vainfo` 应列出 H264/HEVC/VP9/VP8/MPEG2；GStreamer 有 `v4l2slh264dec` 等。
-
-### mpv
-
-- 本地视频：`mpv 文件`（HEVC/H.264 自动硬解）
-- B 站：桌面「播放B站」图标或 `mpv "链接"`，自动 **HEVC 优先、AVC 兜底**
-- 1080p 需要 B 站 cookie：导出到 `~/bilibili-cookies.txt`，脚本会自动带上
-
-### Chromium
-
-- `--render-node-override` 是必须的（RK3399 的 render node 不在 PCI 总线上）
-- `/etc/chromium.d/99-station-p1-vaapi` 会加载 **no-AV1 扩展**：对 B 站隐藏 AV1 支持，B 站就会改推 HEVC
-- HEVC 8bit、H.264（≤ level 4.x）可硬解；**AVC level 5.1**（B 站 1080p 常见）Chromium 会拒绝 → 软解，此时用 mpv
-- AV1 与 MPEG-2 High 没有硬件解码
-
-### 一键锁定
-
-```bash
-sudo bash 一键锁定.sh
-```
-
-`apt-mark hold` 内核/DTB/U-Boot/BSP/firmware，关闭自动更新，并安装 apt 钩子：每次 apt 操作后自动校验/恢复 DTB、extlinux、DP/USB3/音频脚本等关键文件。
-
-## 13. 注意
-
-- 写入 U-Boot 期间不要断电，否则需要 Maskrom 恢复；
-- 两块盘如果用同一镜像克隆，UUID 会相同，`install.sh` 会自动处理，也可以手动 `tune2fs -U`；
-- 内核升级不会影响自定义 DTB（放在 `/boot/rk3399-roc-pc-plus-nvme.dtb` 稳定路径）；
-- U-Boot 软件包只有 `FORCE_UBOOT_UPDATE=yes` 时才会重写 U-Boot，若执行过需重跑 `install.sh`。
+重烧固件后同样只需：`sudo ./install.sh && sudo reboot`。
