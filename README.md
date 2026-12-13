@@ -1,15 +1,15 @@
-# Station P1 Pro（ROC-RK3399-PC Pro）Armbian 最终版
+# Station P1 Pro（ROC-RK3399-PC Pro）Armbian
 
 面向 **Firefly ROC-RK3399-PC Pro / Station P1 Pro** 的 Armbian 补丁合集。
-重烧固件后只需执行一个 `install.sh`，重启即可得到一套完整可用的系统：
-M.2 NVMe 启动、Type-C DP、音频、WiFi 5G、视频硬解、B 站播放、开机跑码、超频。
+刷完固件后只需执行一个 `install.sh`，重启即可得到一套完整可用的系统：
+M.2 NVMe 启动、Type-C DP、音频、WiFi 5G、视频硬解、B 站播放、超频。
 
 仓库里有两个版本，除 CPU 频率外**内容完全相同**：
 
 | 目录 | 大核 A72 | 小核 A53 | 说明 |
 |---|---|---|---|
-| `最终封版/` | **2.0GHz @1.25V** | **1.5GHz @1.15V** | 超频版 |
-| `最终封版-不超频/` | 1.8GHz @1.20V | 1.416GHz @1.125V | 默认频率版 |
+| `超频版/` | **2.0GHz @1.25V** | **1.5GHz @1.15V** |
+| `不超频/` | 1.8GHz @1.20V | 1.416GHz @1.125V |
 
 每个目录里都是：
 
@@ -27,10 +27,10 @@ files/              # 安装所需的二进制
 
 ## 快速开始
 
-前提：已重烧 Armbian `station-p1`（6.18 内核）固件，第一次开机完成，能联网。
+前提：已刷 Armbian `station-p1`（6.18 内核）固件，第一次开机完成，能联网。
 
 ```bash
-cd 最终封版            # 或 最终封版-不超频
+cd 超频版            # 或 不超频
 sudo ./install.sh
 sudo reboot
 ```
@@ -159,7 +159,7 @@ WIFI_REGCOUNTRY=CN sudo ./install.sh
 - **说明**：实测 Firefox 无法使用该 VA-API 驱动（libva 符号/库不匹配，从不打开
   `/dev/video*`），已放弃；浏览器硬解请用 Chromium。
 
-## 6. 开机跑码
+## 6. 开机动画改跑码
 
 ### 6.1 开机只看到 plymouth 动画
 - **修复**：extlinux `append` 去掉 `splash`、`plymouth.ignore-serial-consoles`，
@@ -235,7 +235,7 @@ WIFI_REGCOUNTRY=CN sudo ./install.sh
 - 「CPU 性能模式」：桌面图标 + 应用菜单（polkit 免密）
 
 ## 2.6 安装脚本
-- 两个版本各自只有一个 `install.sh`，不再有零散脚本
+- 两个版本各自只有一个 `install.sh`
 - 无备份、无回滚、无 apt 恢复钩子（全新烧录场景）
 - 重复执行幂等
 
@@ -275,8 +275,6 @@ audio-output.sh status
 - **Firefox 不能使用该 VA-API 驱动**：实测失败，浏览器硬解请用 Chromium。
 - **B 站 `avc1.640033` 被 Chromium VA-API 拒绝**：选 HEVC 即可。
 - **红外遥控未适配**：`gpio-ir-recv` 存在，但键位映射与 Firefly 遥控不匹配。
-- **4K60 HDR 非完美**：已大幅改善，极端场景仍有少量掉帧。
-- **HDMI / DP 热插拔后默认输出需手动切**：`audio-output.sh auto`。
 
 # 五、维护
 
@@ -290,4 +288,4 @@ sudo apt-mark unhold linux-image-current-rockchip64 linux-dtb-current-rockchip64
 
 升级后如果启动配置被改动，重新执行对应版本的 `install.sh` 即可恢复。
 
-重烧固件后同样只需：`sudo ./install.sh && sudo reboot`。
+重刷固件后同样只需：`sudo ./install.sh && sudo reboot`。
