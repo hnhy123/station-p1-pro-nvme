@@ -66,8 +66,10 @@ apt-get install -y -qq \
 	gstreamer1.0-tools gstreamer1.0-plugins-bad gstreamer1.0-plugins-good \
 	gstreamer1.0-libav vainfo ffmpeg yt-dlp zenity mpv \
 	alsa-utils x11-xserver-utils iw wireless-regdb pipewire-bin \
+	bluez blueman rfkill \
 	|| die "依赖包安装失败，请检查网络/软件源后重跑"
 info "依赖包就绪"
+systemctl enable bluetooth.service >/dev/null 2>&1 || true
 
 # ------------------------------------------------------------------ 2. DTB + extlinux
 info "安装默认频率 DTB（A72 1.8GHz / A53 1.416GHz，PCIe x2，WiFi，DP，音频，电源键）"
@@ -1141,7 +1143,7 @@ done
 # ------------------------------------------------------------------ 12. 检查
 echo
 info "安装完成，检查结果："
-echo "  DTB            : $(md5sum "$BOOT_DTB" | awk '{print $1}')  (默认频率版应为 178b02cf249eb697fb654b3470199cb1)"
+echo "  DTB            : $(md5sum "$BOOT_DTB" | awk '{print $1}')  (默认频率版应为 be0b7a7b649530ae85e72c249b8c9482)"
 grep -E '^[[:space:]]*(fdt|append)' "$CONF" | sed 's/^/  /'
 echo "  U-Boot FIT     : $(md5sum /boot/u-boot-nvme-ext.itb | awk '{print $1}')"
 echo "  WiFi 监管域    : $(cat /etc/default/wifi-regdom)"

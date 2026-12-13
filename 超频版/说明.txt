@@ -19,7 +19,7 @@ Station P1 Pro 超频版
 3. NVMe 启动：自编译 U-Boot 写入 eMMC sector 16384，启动顺序 TF → NVMe → eMMC
 4. Type-C DP：开机 1920x1080；DP 退出后 USB3 自动恢复 5G
 5. 音频：3.5mm 耳机开关；HDMI / DP / 模拟默认输出
-6. WiFi 5G DFS：默认监管域 US
+6. WiFi 5G DFS（默认监管域 US）+ 蓝牙（AP6256，hci_uart / btbcm）
 7. 视频硬解：rkvdec/hantro、VA-API（预编译驱动，无需联网编译）、mpv、Chromium、GStreamer
 8. B 站：no-AV1 扩展 + 桌面「播放B站」（mpv + yt-dlp）
 9. mpv 音量记忆

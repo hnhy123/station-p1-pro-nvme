@@ -2,7 +2,7 @@
 
 面向 **Firefly ROC-RK3399-PC Pro / Station P1 Pro** 的 Armbian 补丁合集。
 刷完固件后只需执行一个 `install.sh`，重启即可得到一套完整可用的系统：
-M.2 NVMe 启动、Type-C DP、音频、WiFi 5G、视频硬解、B 站播放、超频。
+M.2 NVMe 启动、Type-C DP、音频、WiFi 5G、蓝牙、视频硬解、B 站播放、超频。
 
 仓库里有两个版本，除 CPU 频率外**内容完全相同**：
 
@@ -119,11 +119,19 @@ WIFI_REGCOUNTRY=CN sudo ./install.sh
 ### 3.4 电源键无反应
 - **修复**：DTB 增加 `gpio-keys` `KEY_POWER` 节点，交给 logind 弹关机对话框。
 
-## 4. WiFi
+## 4. WiFi / 蓝牙
 
 ### 4.1 5GHz 低信道（36–48）搜不到
 - **原因**：这些是 DFS 信道，默认监管域下 brcmfmac 不扫描。
 - **修复**：`wifi-regdom.service` + `/etc/default/wifi-regdom`，默认 `US`，开机 `iw reg set`。
+
+### 4.2 蓝牙打不开 / 没有 hci0
+- **现象**：桌面蓝牙开关打不开，`hciconfig -a` 没有设备。
+- **原因**：DTB 里 UART0 虽已启用，但缺少 AP6256 的 Bluetooth serdev 子节点，
+  `hci_uart` 不会绑定，内核根本不会创建 `hci0`。
+- **修复**：UART0 下补 `brcm,bcm43438-bt` 节点：
+  BT_REG_ON=`GPIO0_B1`、BT_WAKE=`GPIO2_D2`、HOST_WAKE=`GPIO0_A4`、32k `lpo` 时钟；
+  安装 `bluez`/`blueman`，开机 `bluetooth.service` 自动加载固件。
 
 ## 5. 视频硬解 / B 站
 
@@ -181,6 +189,7 @@ WIFI_REGCOUNTRY=CN sudo ./install.sh
 ## 2.1 设备树（DTB/DTS）
 - PCIe：x2 @ 2.5GT/s
 - WiFi：SDIO（AP6256/AP6356S）
+- 蓝牙：UART0 + `brcm,bcm43438-bt` serdev（BT_REG_ON / WAKE / HOST_WAKE / LPO）
 - 电源键：`gpio-keys` `KEY_POWER`
 - Type-C：`typec-extcon` 桥、`cdn-dp`、fusb302
 - 音频：`dp-sound`（spdif + `cdn_dp` DAI 1）、es8388、禁用 i2s0

@@ -926,6 +926,16 @@
 		pinctrl-0 = <0x3e 0x3f 0x40>;
 		status = "okay";
 		phandle = <0xec>;
+
+		bluetooth {
+			compatible = "brcm,bcm43438-bt";
+			clocks = <0xc3 0x01>;
+			clock-names = "lpo";
+			device-wakeup-gpios = <0xc2 0x1a 0x00>;
+			host-wakeup-gpios = <0x21 0x04 0x00>;
+			shutdown-gpios = <0x21 0x09 0x00>;
+			max-speed = <1500000>;
+		};
 	};
 
 	serial@ff190000 {
