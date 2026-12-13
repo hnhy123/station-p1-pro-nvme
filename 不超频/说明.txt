@@ -1,4 +1,4 @@
-Station P1 Pro 最终版（不超频版）
+Station P1 Pro 不超频
 ================================
 
 适用：ROC-RK3399-PC Pro / Station P1 Pro，重烧 Armbian 固件后第一次开机。
