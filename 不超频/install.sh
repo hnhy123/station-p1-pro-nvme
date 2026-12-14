@@ -800,9 +800,9 @@ label_of() {
 apply() {
 	local sel="$1" no_reboot="$2" targets label
 	case "$sel" in
-		1|nvme0)   targets="nvme0"; label="M.2 NVMe" ;;
-		2|mmc1)    targets="mmc1";  label="TF 卡" ;;
-		3|mmc0)    targets="mmc0";  label="eMMC" ;;
+		1|nvme0)   targets="nvme0 mmc0 mmc1 usb0 pxe dhcp sf0"; label="M.2 NVMe" ;;
+		2|mmc1)    targets="mmc1 nvme0 mmc0 usb0 pxe dhcp sf0";  label="TF 卡" ;;
+		3|mmc0)    targets="mmc0 nvme0 mmc1 usb0 pxe dhcp sf0";  label="eMMC" ;;
 		4|default) targets="$DEFAULT_TARGETS"; label="默认顺序 (TF → M.2 → eMMC)" ;;
 		*) err "未知选项: $sel"; return 1 ;;
 	esac
